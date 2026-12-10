@@ -5,7 +5,7 @@ interface DemoState {
   hydrated: boolean;
   toggle: () => void;
   setEnabled: (v: boolean) => void;
-  hydrate: () => void;
+  hydrate: () => void; 
 }
 
 export const useDemoStore = create<DemoState>((set, get) => ({
