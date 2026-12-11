@@ -15,7 +15,7 @@ type AnalyticsResponse = {
   updatedAt: string;
 };
 
-const EARTH_TEXTURE = "https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/textures/planets/earth_atmos_2048.jpg";
+const EARTH_TEXTURE = "/images/earth_atmos_2048.jpg";
 
 function latLonToVector(lat: number, lon: number, radius: number) {
   const phi = (90 - lat) * (Math.PI / 180);
