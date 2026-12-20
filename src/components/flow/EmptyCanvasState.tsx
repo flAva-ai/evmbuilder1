@@ -6,7 +6,7 @@ import { useImportStore } from "@/lib/import-store";
 import { IMPORT_EXAMPLES } from "@/lib/import-examples";
 import { TEMPLATES } from "@/lib/templates";
 
-const ICON_ACCENT = ["#e84142", "#3ddc97", "#5b8def", "#f0b429", "#c792ea", "#4fd1c5"];
+const ICON_ACCENT = ["var(--accent-avax)", "var(--accent-signal)", "var(--accent-link)", "var(--accent-warn)", "#c792ea", "#4fd1c5"];
 
 export function EmptyCanvasState() {
   const loadTemplate = useFlowStore((s) => s.loadTemplate);

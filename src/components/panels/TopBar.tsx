@@ -1,12 +1,17 @@
 "use client";
 
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { useRef, useState } from "react";
 import { Trash2, Menu, Sparkles, Clapperboard, Pencil, FileInput } from "lucide-react";
 import { useFlowStore } from "@/lib/flow-store";
 import { useDemoStore } from "@/lib/demo-store";
 import { useImportStore } from "@/lib/import-store";
+import { useSavedFlowsStore } from "@/lib/saved-flows-store";
 import { TemplateMenuButton } from "./TemplateMenuButton";
+import { FlowsMenu, FlowsToast } from "./FlowsMenu";
 import { WalletButton } from "./WalletButton";
+import { useWalletFamily } from "@/lib/auth-store";
+import { useSolanaImportStore } from "@/components/solana/SolanaImportDialog";
 
 interface TopBarProps {
   onOpenPalette: () => void;
@@ -17,10 +22,17 @@ export function TopBar({ onOpenPalette, onOpenAssistant }: TopBarProps) {
   const nodes = useFlowStore((s) => s.nodes);
   const demoEnabled = useDemoStore((s) => s.enabled);
   const toggleDemo = useDemoStore((s) => s.toggle);
-  const openImport = useImportStore((s) => s.openDialog);
+  const openEvmImport = useImportStore((s) => s.openDialog);
+  const openSolanaImport = useSolanaImportStore((s) => s.openDialog);
+  const solana = useWalletFamily() === "solana";
+  const openImport = solana ? () => openSolanaImport() : () => openEvmImport();
 
   // Editable flow title
-  const [title, setTitle] = useState("Untitled flow");
+  const title = useFlowStore((s) => s.flowTitle);
+  const setTitle = useFlowStore((s) => s.setFlowTitle);
+  const dirty = useSavedFlowsStore((s) => s.dirty);
+  const currentId = useSavedFlowsStore((s) => s.currentId);
+  const newFlow = useSavedFlowsStore((s) => s.newFlow);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(title);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -40,7 +52,8 @@ export function TopBar({ onOpenPalette, onOpenAssistant }: TopBarProps) {
   }
 
   function handleClear() {
-    useFlowStore.setState({ nodes: [], edges: [], deployTarget: null });
+    if (dirty && !window.confirm("Clear the canvas? Your unsaved changes will be lost.")) return;
+    newFlow();
   }
 
   return (
@@ -84,13 +97,14 @@ export function TopBar({ onOpenPalette, onOpenAssistant }: TopBarProps) {
             </button>
           )}
           <p className="hidden sm:block text-[10.5px] text-[var(--text-tertiary)] leading-tight truncate">
-            {nodes.length} node{nodes.length === 1 ? "" : "s"} · see the Code tab
+            {nodes.length} node{nodes.length === 1 ? "" : "s"} ·{" "}
+            {nodes.length === 0 ? "see the Code tab" : currentId ? (dirty ? "unsaved changes" : "saved") : "not saved yet"}
           </p>
         </div>
       </div>
 
       <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-        <button
+        {!solana && <button
           onClick={toggleDemo}
           title="Demo mode: mocks the AI Assistant and Audit with scripted responses — no API calls."
           className={`flex items-center gap-1.5 text-[11.5px] font-medium px-2.5 sm:px-3 py-1.5 rounded-md border transition-colors ${
@@ -101,7 +115,7 @@ export function TopBar({ onOpenPalette, onOpenAssistant }: TopBarProps) {
         >
           <Clapperboard size={12} />
           <span className="hidden sm:inline">Demo{demoEnabled ? " on" : ""}</span>
-        </button>
+        </button>}
         <button
           onClick={handleClear}
           disabled={nodes.length === 0}
@@ -112,22 +126,25 @@ export function TopBar({ onOpenPalette, onOpenAssistant }: TopBarProps) {
         </button>
         <button
           onClick={() => openImport()}
-          title="Turn existing Solidity into nodes — paste it, upload a .sol file, or drop one onto the window."
-          aria-label="Import Solidity"
+          title={solana ? "Turn an existing Anchor program (lib.rs) into nodes." : "Turn existing Solidity into nodes — paste it, upload a .sol file, or drop one onto the window."}
+          aria-label={solana ? "Import Anchor program" : "Import Solidity"}
           className="flex items-center gap-1.5 text-[11.5px] font-medium px-2.5 sm:px-3 py-1.5 rounded-md border border-[var(--accent-signal)]/40 text-[var(--accent-signal)] hover:bg-[var(--accent-signal)]/10 transition-colors"
         >
           <FileInput size={12} />
           <span className="hidden sm:inline">Import</span>
         </button>
+        <FlowsMenu />
         <TemplateMenuButton compactLabel />
-        <WalletButton />
-        <button
+        <ThemeToggle compact />
+        {!solana && <WalletButton />}
+        {!solana && <button
           onClick={onOpenAssistant}
           className="lg:hidden flex items-center justify-center w-8 h-8 rounded-md border border-[var(--border-hairline)] text-[var(--accent-signal)] hover:border-[var(--accent-signal)] shrink-0"
         >
           <Sparkles size={15} />
-        </button>
+        </button>}
       </div>
+      <FlowsToast />
     </header>
   );
 }

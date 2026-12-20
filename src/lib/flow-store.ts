@@ -24,6 +24,8 @@ import type {
   VariableNodeData,
 } from "@/types/flow";
 import { TEMPLATES, autoLayout, heightOf } from "@/lib/templates";
+import { SOLANA_TEMPLATES } from "@/lib/solana/templates";
+import { defaultSolData, isSolType } from "@/lib/solana/defaults";
 
 let idCounter = 0;
 function nextId(prefix: string) {
@@ -36,6 +38,7 @@ function rowId() {
 }
 
 export function defaultDataFor(type: FlowNodeType): FlowNodeData {
+  if (isSolType(type)) return defaultSolData(type)!;
   switch (type) {
     case "contract":
       return {
@@ -112,6 +115,11 @@ interface FlowState {
   selectedNodeId: string | null;
   /** Contract that Compile / Deploy / ZIP act on; null = automatic. */
   deployTarget: string | null;
+  /** Name of the flow: shown in the top bar and used for saves and file exports. */
+  flowTitle: string;
+  setFlowTitle: (title: string) => void;
+  /** Replaces the whole canvas with a saved or imported flow and tidies the layout once nodes are measured. */
+  loadFlow: (flow: { title: string; nodes: FlowNode[]; edges: FlowEdge[]; deployTarget: string | null }, opts?: { relayout?: boolean }) => void;
 
   onNodesChange: (changes: NodeChange[]) => void;
   onEdgesChange: (changes: EdgeChange[]) => void;
@@ -141,6 +149,7 @@ interface FlowState {
   settleLayout: (ids?: string[]) => Promise<void>;
 
   loadTemplate: (templateKey: string) => void;
+  loadSolanaTemplate: (templateKey: string) => void;
   applyAssistantOps: (ops: CanvasOp[]) => void;
 }
 
@@ -171,6 +180,18 @@ export const useFlowStore = create<FlowState>((set, get) => ({
   edges: [],
   selectedNodeId: null,
   deployTarget: null,
+  flowTitle: "Untitled flow",
+  setFlowTitle: (title) => set({ flowTitle: title.trim().slice(0, 120) || "Untitled flow" }),
+  loadFlow: (flow, opts) => {
+    set({
+      nodes: flow.nodes,
+      edges: flow.edges,
+      flowTitle: flow.title,
+      deployTarget: flow.deployTarget,
+      selectedNodeId: null,
+    });
+    if (opts?.relayout) void get().settleLayout(flow.nodes.map((n) => n.id));
+  },
 
   onNodesChange: (changes) => {
     set({ nodes: applyNodeChanges(changes, get().nodes) as FlowNode[] });
@@ -199,6 +220,13 @@ export const useFlowStore = create<FlowState>((set, get) => ({
       ["contract", "event"],
       ["contract", "custom"],
       ["modifier", "function"],
+      ["sol-program", "sol-instruction"],
+      ["sol-program", "sol-account"],
+      ["sol-program", "sol-type"],
+      ["sol-program", "sol-event"],
+      ["sol-program", "sol-error"],
+      ["sol-program", "sol-custom"],
+      ["sol-account", "sol-pda"],
     ];
 
     const isValid = VALID.some(([vs, vt]) => vs === s && vt === t);
@@ -345,6 +373,15 @@ export const useFlowStore = create<FlowState>((set, get) => ({
 
   loadTemplate: (templateKey) => {
     const template = TEMPLATES.find((t) => t.key === templateKey);
+    if (!template) return;
+    const { nodes, edges } = template.build();
+    const laidOut = autoLayout(nodes, edges);
+    set({ nodes: laidOut, edges, deployTarget: null });
+    void get().settleLayout(laidOut.map((n) => n.id));
+  },
+
+  loadSolanaTemplate: (templateKey) => {
+    const template = SOLANA_TEMPLATES.find((t) => t.key === templateKey);
     if (!template) return;
     const { nodes, edges } = template.build();
     const laidOut = autoLayout(nodes, edges);

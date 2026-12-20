@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { withMetered } from "@/server/http";
 import { runSolc } from "@/lib/solc-server";
 
 export const runtime = "nodejs";
@@ -8,7 +9,8 @@ interface CompileRequest {
   contractName: string;
 }
 
-export async function POST(req: NextRequest) {
+export const POST = (req: NextRequest) =>
+  withMetered(req, "compile", async () => {
   try {
     const body = (await req.json()) as CompileRequest;
 
@@ -64,4 +66,4 @@ export async function POST(req: NextRequest) {
     const message = err instanceof Error ? err.message : "Unknown error";
     return NextResponse.json({ error: message }, { status: 500 });
   }
-}
+});

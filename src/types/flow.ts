@@ -1,4 +1,14 @@
 import type { Node, Edge } from "reactflow";
+import type {
+  SolProgramNodeData,
+  SolAccountNodeData,
+  SolTypeNodeData,
+  SolInstructionNodeData,
+  SolPdaNodeData,
+  SolEventNodeData,
+  SolErrorNodeData,
+  SolCustomNodeData,
+} from "@/types/solana";
 
 /* ------------------------------------------------------------------ */
 /* Canvas node types — deterministic Solidity building blocks.         */
@@ -15,7 +25,15 @@ export type FlowNodeType =
   | "modifier"
   | "event"
   | "custom"
-  | "note";
+  | "note"
+  | "sol-program"
+  | "sol-account"
+  | "sol-type"
+  | "sol-instruction"
+  | "sol-pda"
+  | "sol-event"
+  | "sol-error"
+  | "sol-custom";
 
 export type Visibility = "public" | "private" | "internal" | "external";
 export type Mutability = "mutable" | "constant" | "immutable";
@@ -166,6 +184,14 @@ export interface NoteNodeData {
 }
 
 export type FlowNodeData =
+  | SolProgramNodeData
+  | SolAccountNodeData
+  | SolTypeNodeData
+  | SolInstructionNodeData
+  | SolPdaNodeData
+  | SolEventNodeData
+  | SolErrorNodeData
+  | SolCustomNodeData
   | ContractNodeData
   | VariableNodeData
   | StructNodeData
@@ -311,12 +337,23 @@ export interface CompileResponse {
   warnings: string[];
 }
 
-export type DeployNetwork = "fuji" | "avalanche-mainnet";
+export type DeployNetwork = "fuji" | "avalanche-mainnet" | (string & {});
+
+/** Details of a user-added Avalanche L1, sent so the generated script can target it. */
+export interface CustomDeployNetwork {
+  name: string;
+  chainId: number;
+  rpcUrl: string;
+  symbol: string;
+  explorerUrl?: string;
+}
 
 export interface DeployPreviewRequest {
   code: string;
   contractName: string;
   network: DeployNetwork;
+  /** Required when `network` is not one of the built-in networks. */
+  customNetwork?: CustomDeployNetwork;
   constructorArgs?: string;
 }
 

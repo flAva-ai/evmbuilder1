@@ -9,6 +9,8 @@ import type {
   StructNodeData,
   VariableNodeData,
 } from "@/types/flow";
+import { isSolType } from "@/lib/solana/defaults";
+import { solanaLayout, solEstimateHeight } from "@/lib/solana/layout";
 
 let counter = 0;
 function id(prefix: string) {
@@ -1516,6 +1518,7 @@ function estimateHeight(node: FlowNode): number {
 
 /** Measured size from React Flow when the node has been rendered, otherwise the estimate. */
 function heightOf(node: FlowNode): number {
+  if (isSolType(node.type)) return typeof node.height === "number" && node.height > 0 ? node.height : solEstimateHeight(node);
   return typeof node.height === "number" && node.height > 0 ? node.height : estimateHeight(node);
 }
 function widthOf(node: FlowNode): number {
@@ -1541,6 +1544,7 @@ const LOGIC_TYPES = new Set(["function", "modifier"]);
  * - Anything unconnected lands in a row underneath.
  */
 export function autoLayout(nodes: FlowNode[], edges: FlowEdge[]): FlowNode[] {
+  if (nodes.some((n) => isSolType(n.type))) return solanaLayout(nodes, edges);
   const GAP = 28; // vertical space between stacked nodes
   const COL_GAP = 50; // horizontal space between columns
   const BLOCK_GAP = 80; // vertical space between contracts

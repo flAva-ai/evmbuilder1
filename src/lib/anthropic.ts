@@ -16,7 +16,9 @@ export function getAnthropicClient(): Anthropic {
   return client;
 }
 
-export const MODEL = "claude-sonnet-4-6";
+/** Override per feature with AI_MODEL_AUDIT / AI_MODEL_ASSISTANT (e.g. claude-haiku-5-5 for the assistant). */
+export const AUDIT_MODEL = process.env.AI_MODEL_AUDIT || "claude-sonnet-5-5";
+export const ASSISTANT_MODEL = process.env.AI_MODEL_ASSISTANT || "claude-sonnet-5-5";
 
 export const AUDIT_SYSTEM_PROMPT = `You are a senior smart contract security auditor specializing in Avalanche C-Chain / EVM contracts.
 Given Solidity source code, perform a security and gas-optimization review.

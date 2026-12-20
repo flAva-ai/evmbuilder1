@@ -19,6 +19,16 @@ import { ModifierNode } from "@/components/nodes/ModifierNode";
 import { EventNode } from "@/components/nodes/EventNode";
 import { CustomNode } from "@/components/nodes/CustomNode";
 import { NoteNode } from "@/components/nodes/NoteNode";
+import {
+  SolProgramNode,
+  SolInstructionNode,
+  SolAccountNode,
+  SolTypeNode,
+  SolPdaNode,
+  SolEventNode,
+  SolErrorNode,
+  SolCustomNode,
+} from "@/components/nodes/SolanaNodes";
 
 const nodeTypes = {
   contract: ContractNode,
@@ -30,6 +40,14 @@ const nodeTypes = {
   event: EventNode,
   custom: CustomNode,
   note: NoteNode,
+  "sol-program": SolProgramNode,
+  "sol-instruction": SolInstructionNode,
+  "sol-account": SolAccountNode,
+  "sol-type": SolTypeNode,
+  "sol-pda": SolPdaNode,
+  "sol-event": SolEventNode,
+  "sol-error": SolErrorNode,
+  "sol-custom": SolCustomNode,
 };
 
 export function FlowCanvas() {
@@ -97,7 +115,7 @@ export function FlowCanvas() {
         <Controls showInteractive={false} />
         <MiniMap
           nodeColor={() => "var(--border-strong)"}
-          maskColor="rgba(10,11,13,0.7)"
+          maskColor="var(--minimap-mask)"
           pannable
           zoomable
         />

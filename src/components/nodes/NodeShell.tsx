@@ -3,6 +3,9 @@
 import { Handle, Position, useNodeId } from "reactflow";
 import { X } from "lucide-react";
 import type { ReactNode } from "react";
+
+/** Accent used as text: in the light theme it is darkened so it stays readable on white. */
+const ink = (c: string) => `color-mix(in srgb, ${c}, var(--text-primary) var(--ink-mix))`;
 import { useFlowStore } from "@/lib/flow-store";
 
 export const ACCENT: Record<string, string> = {
@@ -15,6 +18,14 @@ export const ACCENT: Record<string, string> = {
   event:    "#4fd1c5",
   custom:   "#8b93a1",
   note:     "#5c626c",
+  "sol-program":     "#14f195",
+  "sol-instruction": "#f0b429",
+  "sol-account":     "#5b8def",
+  "sol-type":        "#8aa4d6",
+  "sol-pda":         "#c792ea",
+  "sol-event":       "#4fd1c5",
+  "sol-error":       "#ff6b6b",
+  "sol-custom":      "#8b93a1",
 };
 
 interface NodeShellProps {
@@ -55,13 +66,13 @@ export function NodeShell({
 
   function handleDelete() {
     if (!nodeId) return;
-    if (kind === "contract") {
+    if (kind === "contract" || kind === "sol-program") {
       const state = useFlowStore.getState();
       const members = state.edges.filter((e) => e.source === nodeId).length;
       if (
         members > 0 &&
         !window.confirm(
-          `Delete this contract? Its ${members} member node${members === 1 ? "" : "s"} stay on the canvas but are no longer connected to it.`
+          `Delete this ${kind === "contract" ? "contract" : "program"}? Its ${members} member node${members === 1 ? "" : "s"} stay on the canvas but are no longer connected to it.`
         )
       ) {
         return;
@@ -102,14 +113,14 @@ export function NodeShell({
           <div className="flex items-center gap-2 mb-2.5">
             <span
               className="flex items-center justify-center w-6 h-6 rounded-md shrink-0"
-              style={{ background: `${accent}1a`, color: accent }}
+              style={{ background: `${accent}1a`, color: ink(accent) }}
             >
               {icon}
             </span>
             <div className="flex-1 min-w-0">
               <div
                 className="text-[9.5px] font-medium uppercase tracking-wider leading-none mb-0.5"
-                style={{ color: accent }}
+                style={{ color: ink(accent) }}
               >
                 {eyebrow}
               </div>

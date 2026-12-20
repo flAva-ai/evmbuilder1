@@ -24,24 +24,30 @@ function toPackageName(contractName: string) {
 }
 
 function hardhatConfig(version: string) {
+  const networks = Object.values(NETWORK_CONFIG)
+    .map(
+      (n) => `    ${n.hardhatKey}: {
+      url: "${n.rpcUrl}",
+      chainId: ${n.chainId},
+      accounts: process.env.PRIVATE_KEY ? [process.env.PRIVATE_KEY] : [],
+    },`,
+    )
+    .join("\n");
   return `import { HardhatUserConfig } from "hardhat/config";
 import "@nomicfoundation/hardhat-toolbox";
 import * as dotenv from "dotenv";
 dotenv.config();
 
 const config: HardhatUserConfig = {
-  solidity: "${version}",
+  solidity: {
+    version: "${version}",
+    settings: {
+      evmVersion: "cancun",
+      optimizer: { enabled: true, runs: 200 },
+    },
+  },
   networks: {
-    fuji: {
-      url: "${NETWORK_CONFIG.fuji.rpcUrl}",
-      chainId: ${NETWORK_CONFIG.fuji.chainId},
-      accounts: process.env.PRIVATE_KEY ? [process.env.PRIVATE_KEY] : [],
-    },
-    avalanche: {
-      url: "${NETWORK_CONFIG["avalanche-mainnet"].rpcUrl}",
-      chainId: ${NETWORK_CONFIG["avalanche-mainnet"].chainId},
-      accounts: process.env.PRIVATE_KEY ? [process.env.PRIVATE_KEY] : [],
-    },
+${networks}
   },
 };
 
@@ -120,6 +126,13 @@ npx hardhat run scripts/deploy.ts --network avalanche
 
 **This spends real AVAX. Double-check your contract and constructor
 arguments first.**
+
+## Other EVM chains
+
+The Hardhat config also includes ${Object.values(NETWORK_CONFIG).map((n) => n.hardhatKey).join(", ")}.
+Deploy to any of them with \`npx hardhat run scripts/deploy.ts --network <name>\`; you need
+that chain's native token for gas. The contract is compiled for the Cancun EVM version, which
+these chains support.
 `;
 }
 

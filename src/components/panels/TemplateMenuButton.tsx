@@ -4,13 +4,19 @@ import { useState } from "react";
 import { ChevronDown, FileStack } from "lucide-react";
 import { TEMPLATES } from "@/lib/templates";
 import { useFlowStore } from "@/lib/flow-store";
+import { useWalletFamily } from "@/lib/auth-store";
+import { SOLANA_TEMPLATES } from "@/lib/solana/templates";
 
-const ICON_ACCENT = ["#e84142", "#3ddc97", "#5b8def", "#f0b429", "#c792ea", "#4fd1c5"];
+const ICON_ACCENT = ["var(--accent-avax)", "var(--accent-signal)", "var(--accent-link)", "var(--accent-warn)", "#c792ea", "#4fd1c5"];
 
 export function TemplateMenuButton({ compactLabel = false }: { compactLabel?: boolean }) {
   const [open, setOpen] = useState(false);
   const nodes = useFlowStore((s) => s.nodes);
-  const loadTemplate = useFlowStore((s) => s.loadTemplate);
+  const loadEvmTemplate = useFlowStore((s) => s.loadTemplate);
+  const loadSolanaTemplate = useFlowStore((s) => s.loadSolanaTemplate);
+  const solana = useWalletFamily() === "solana";
+  const loadTemplate = solana ? loadSolanaTemplate : loadEvmTemplate;
+  const list = solana ? SOLANA_TEMPLATES : TEMPLATES;
 
   function handleSelect(key: string) {
     if (
@@ -37,12 +43,12 @@ export function TemplateMenuButton({ compactLabel = false }: { compactLabel?: bo
       {open && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-          <div className="absolute right-0 top-[calc(100%+6px)] z-50 w-72 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[0_12px_32px_-8px_rgba(0,0,0,0.6)] overflow-hidden">
+          <div className="absolute right-0 top-[calc(100%+6px)] z-50 w-72 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[0_12px_32px_-8px_var(--shadow-pop)] overflow-hidden">
             <div className="px-3.5 py-2.5 border-b border-[var(--border-hairline)] text-[10px] font-medium uppercase tracking-wider text-[var(--text-tertiary)]">
-              Starter contracts
+              {solana ? "Starter programs" : "Starter contracts"}
             </div>
             <div className="max-h-[360px] overflow-y-auto thin-scroll py-1.5">
-              {TEMPLATES.map((t, i) => (
+              {list.map((t, i) => (
                 <button
                   key={t.key}
                   onClick={() => handleSelect(t.key)}

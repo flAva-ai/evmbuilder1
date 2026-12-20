@@ -1,60 +1,44 @@
-import { createHash } from "node:crypto";
-import type { NextRequest } from "next/server";
+"use client";
 
-export type GeoLocation = {
-  country: string;
-  countryCode: string;
-  region: string;
-  city: string;
-  lat: number;
-  lon: number;
-};
+/* Browser side of the analytics: reports page views and deployments. Failures are ignored on purpose. */
 
-export function getClientIp(request: NextRequest): string | null {
-  // On hosted platforms, prefer the platform's trusted client-IP header.
-  // Do not trust arbitrary X-Forwarded-For values unless your proxy is configured.
-  const candidates = [
-    request.headers.get("x-vercel-forwarded-for"),
-    request.headers.get("cf-connecting-ip"),
-    request.headers.get("x-real-ip"),
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim(),
-  ];
-  return candidates.find((value) => value && isPublicIp(value)) ?? null;
-}
+const KEY = "afb.vid";
 
-function isPublicIp(value: string): boolean {
-  // Basic validation; private/local addresses are intentionally not geolocated.
-  const ipv4 = /^(?:\d{1,3}\.){4}$/;
-  if (ipv4.test(value)) return false;
-  return !/^(127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|::1$|fc|fd|fe80)/i.test(value);
-}
-
-export function anonymizeIp(ip: string): string {
-  const salt = process.env.ANALYTICS_INGEST_SECRET || "flava-analytics";
-  return createHash("sha256").update(`${salt}:${ip}`).digest("hex");
-}
-
-export async function lookupGeo(ip: string): Promise<GeoLocation | null> {
+function visitorId(): string {
   try {
-    const response = await fetch(`https://ipwho.is/${encodeURIComponent(ip)}`, {
-      signal: AbortSignal.timeout(3500),
-      cache: "no-store",
-    });
-    if (!response.ok) return null;
-    const data = (await response.json()) as {
-      success?: boolean; country?: string; country_code?: string;
-      region?: string; city?: string; latitude?: number; longitude?: number;
-    };
-    if (!data.success || typeof data.latitude !== "number" || typeof data.longitude !== "number") return null;
-    return {
-      country: data.country || "Unknown",
-      countryCode: data.country_code || "XX",
-      region: data.region || "",
-      city: data.city || "Unknown",
-      lat: data.latitude,
-      lon: data.longitude,
-    };
+    const have = localStorage.getItem(KEY);
+    if (have && /^[A-Za-z0-9-]{8,64}$/.test(have)) return have;
+    const id = crypto.randomUUID();
+    localStorage.setItem(KEY, id);
+    return id;
+  } catch {
+    return crypto.randomUUID(); // storage blocked: counts as a new visitor each page
+  }
+}
+
+function currentFamily(): "evm" | "solana" | null {
+  try {
+    const f = localStorage.getItem("afb.family.v1");
+    return f === "evm" || f === "solana" ? f : null;
   } catch {
     return null;
   }
 }
+
+const optedOut = () => typeof navigator !== "undefined" && (navigator.doNotTrack === "1" || (navigator as unknown as { globalPrivacyControl?: boolean }).globalPrivacyControl === true);
+
+function send(payload: Record<string, unknown>) {
+  if (typeof window === "undefined" || optedOut()) return;
+  try {
+    const body = JSON.stringify({ visitor: visitorId(), ...payload });
+    if (navigator.sendBeacon?.("/api/analytics/event", new Blob([body], { type: "application/json" }))) return;
+    void fetch("/api/analytics/event", { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: true }).catch(() => {});
+  } catch {
+    /* never let tracking break the app */
+  }
+}
+
+export const trackPageview = (path: string) => send({ kind: "pageview", path, referrer: document.referrer, family: currentFamily() });
+
+export const trackDeploy = (d: { family: "evm" | "solana"; network: string; ok: boolean; ref?: string | null; label?: string | null }) =>
+  send({ kind: "deploy", family: d.family, network: d.network, ok: d.ok, ref: d.ref ?? undefined, label: d.label ?? undefined });

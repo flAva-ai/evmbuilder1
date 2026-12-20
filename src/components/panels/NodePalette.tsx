@@ -11,6 +11,12 @@ import {
   Braces,
   StickyNote,
   Mountain,
+  Cpu,
+  Waypoints,
+  Boxes,
+  Fingerprint,
+  ShieldAlert,
+  Terminal,
   ChevronLeft,
   ChevronRight,
   X,
@@ -18,6 +24,10 @@ import {
 import type { FlowNodeType } from "@/types/flow";
 import type { DragEvent } from "react";
 import { useFlowStore } from "@/lib/flow-store";
+
+/** Accent used as text: in the light theme it is darkened so it stays readable on white. */
+const ink = (c: string) => `color-mix(in srgb, ${c}, var(--text-primary) var(--ink-mix))`;
+import { useWalletFamily } from "@/lib/auth-store";
 
 const PALETTE: {
   type: FlowNodeType;
@@ -91,6 +101,18 @@ const PALETTE: {
   },
 ];
 
+const SOL_PALETTE: typeof PALETTE = [
+  { type: "sol-program", label: "Program", hint: "Root: name and program ID", icon: <Cpu size={15} />, accent: "#14f195" },
+  { type: "sol-instruction", label: "Instruction", hint: "Arguments, accounts, handler", icon: <Waypoints size={15} />, accent: "#f0b429" },
+  { type: "sol-account", label: "Account", hint: "On-chain data you store", icon: <Boxes size={15} />, accent: "#5b8def" },
+  { type: "sol-pda", label: "PDA", hint: "Seeds that derive an account's address", icon: <Fingerprint size={15} />, accent: "#c792ea" },
+  { type: "sol-type", label: "Data type", hint: "Struct used in fields and arguments", icon: <Braces size={15} />, accent: "#8aa4d6" },
+  { type: "sol-event", label: "Event", hint: "Emitted log with typed fields", icon: <Bell size={15} />, accent: "#4fd1c5" },
+  { type: "sol-error", label: "Error codes", hint: "Custom errors with messages", icon: <ShieldAlert size={15} />, accent: "#ff6b6b" },
+  { type: "sol-custom", label: "Custom Rust", hint: "Anything the nodes can't express", icon: <Terminal size={15} />, accent: "#8b93a1" },
+  { type: "note", label: "Note", hint: "Freeform annotation", icon: <StickyNote size={15} />, accent: "#5c626c" },
+];
+
 function onDragStart(e: DragEvent<HTMLDivElement>, type: FlowNodeType) {
   e.dataTransfer.setData("application/flow-node-type", type);
   e.dataTransfer.effectAllowed = "move";
@@ -110,6 +132,8 @@ export function NodePalette({
   onToggleCollapsed,
 }: NodePaletteProps) {
   const addNodeAuto = useFlowStore((s) => s.addNodeAuto);
+  const solana = useWalletFamily() === "solana";
+  const PALETTE_ITEMS = solana ? SOL_PALETTE : PALETTE;
 
   function handleTapAdd(type: FlowNodeType) {
     addNodeAuto(type);
@@ -134,7 +158,7 @@ export function NodePalette({
       >
         <div className="h-14 shrink-0 px-4 flex items-center gap-2 border-b border-[var(--border-hairline)]">
           <span className="flex items-center justify-center w-7 h-7 rounded-md bg-[var(--accent-avax)]/15 text-[var(--accent-avax)] shrink-0">
-            <Mountain size={15} />
+            {solana ? <Cpu size={15} /> : <Mountain size={15} />}
           </span>
           {!collapsed && (
             <div className="min-w-0 flex-1 lg:block">
@@ -142,7 +166,7 @@ export function NodePalette({
                 Flow Builder
               </div>
               <div className="text-[10px] text-[var(--text-tertiary)] leading-tight truncate">
-                Avalanche C-Chain
+                {solana ? "Solana · Anchor" : "Avalanche C-Chain"}
               </div>
             </div>
           )}
@@ -169,7 +193,7 @@ export function NodePalette({
 
         {collapsed ? (
           <div className="flex-1 overflow-y-auto thin-scroll flex flex-col items-center gap-1.5 py-3">
-            {PALETTE.map((item) => (
+            {PALETTE_ITEMS.map((item) => (
               <div
                 key={item.type}
                 draggable
@@ -177,7 +201,7 @@ export function NodePalette({
                 onClick={() => handleTapAdd(item.type)}
                 title={`${item.label} — ${item.hint}`}
                 className="cursor-grab active:cursor-grabbing flex items-center justify-center w-9 h-9 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-raised)] hover:border-[var(--border-strong)] transition-colors shrink-0"
-                style={{ color: item.accent }}
+                style={{ color: ink(item.accent) }}
               >
                 {item.icon}
               </div>
@@ -185,7 +209,7 @@ export function NodePalette({
           </div>
         ) : (
           <div className="px-3 flex flex-col gap-1.5 overflow-y-auto thin-scroll flex-1">
-            {PALETTE.map((item) => (
+            {PALETTE_ITEMS.map((item) => (
               <div
                 key={item.type}
                 draggable
@@ -195,7 +219,7 @@ export function NodePalette({
               >
                 <span
                   className="flex items-center justify-center w-7 h-7 rounded-md shrink-0"
-                  style={{ background: `${item.accent}1a`, color: item.accent }}
+                  style={{ background: `${item.accent}1a`, color: ink(item.accent) }}
                 >
                   {item.icon}
                 </span>
@@ -215,9 +239,8 @@ export function NodePalette({
         {!collapsed && (
           <div className="mt-auto px-4 py-4 border-t border-[var(--border-hairline)]">
             <p className="text-[10.5px] text-[var(--text-tertiary)] leading-snug">
-              Drag onto the canvas (or tap on touch devices) and connect to a
-              Contract node to make them members. No AI runs on the canvas —
-              ask the Assistant panel to build for you instead.
+              Drag onto the canvas (or tap on touch devices) and connect to a{" "}
+              {solana ? "Program" : "Contract"} node to make them members.{solana ? " Flava turns the diagram into Anchor Rust and an IDL; nothing here runs an AI." : " No AI runs on the canvas — ask the Assistant panel to build for you instead."}
             </p>
           </div>
         )}

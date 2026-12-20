@@ -15,10 +15,49 @@
   --accent-signal: #3ddc97;
   --accent-warn: #f0b429;
   --accent-critical: #ff5c5c;
+  --accent-link: #5b8def;
+  --accent-sol: #14f195;
+  --danger-text: #fca5a5;
+  --danger-soft: #ff8a8a;
+  --danger-bg: #2a1416;
+  --code-keyword: #ff8a8a;
+  --code-type: #82aaff;
+  --minimap-mask: rgba(10, 11, 13, 0.7);
+  --shadow-pop: rgba(0, 0, 0, 0.6);
+  --ink-mix: 0%;
+  color-scheme: dark;
   --font-display: "Space Grotesk", "Inter", ui-sans-serif, system-ui, -apple-system,
     "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", "Cascadia Code",
     Menlo, Consolas, monospace;
+}
+
+/* Light theme: same tokens, values picked so text keeps at least 4.5:1 against its background. */
+:root[data-theme="light"] {
+  --bg-void: #f4f5f7;
+  --bg-surface: #ffffff;
+  --bg-raised: #eceef2;
+  --border-hairline: #dcdfe5;
+  --border-strong: #c3c8d1;
+  --text-primary: #14161a;
+  --text-secondary: #464c57;
+  --text-tertiary: #646b78;
+  --accent-avax: #d42d2e;
+  --accent-avax-dim: #f6c9c9;
+  --accent-signal: #0b7a4b;
+  --accent-warn: #8f5f00;
+  --accent-critical: #c62828;
+  --accent-link: #1f55c4;
+  --accent-sol: #0a7d52;
+  --danger-text: #b42318;
+  --danger-soft: #c2410c;
+  --danger-bg: #fdecea;
+  --code-keyword: #c2410c;
+  --code-type: #1f55c4;
+  --minimap-mask: rgba(244, 245, 247, 0.7);
+  --shadow-pop: rgba(20, 22, 26, 0.18);
+  --ink-mix: 48%;
+  color-scheme: light;
 }
 
 * {
@@ -92,7 +131,7 @@ body {
 
 ::selection {
   background: var(--accent-avax-dim);
-  color: white;
+  color: var(--text-primary);
 }
 
 /* Solidity syntax highlight tokens */
@@ -104,10 +143,10 @@ body {
   color: var(--accent-signal);
 }
 .sol-keyword {
-  color: #ff8a8a;
+  color: var(--code-keyword);
 }
 .sol-type {
-  color: #82aaff;
+  color: var(--code-type);
 }
 .sol-number {
   color: var(--accent-warn);

@@ -1,0 +1,172 @@
+import { create } from "zustand";
+import { setRepository } from "@/lib/flow-persistence";
+import { RemoteFlowRepository } from "@/lib/remote-flow-repository";
+import { useWalletStore } from "@/lib/wallet-store";
+import { useFlowStore } from "@/lib/flow-store";
+import { connectSolana, detectSolanaWallet, signSolanaMessage, toBase64 } from "@/lib/solana-wallet";
+
+export type WalletFamily = "evm" | "solana";
+
+/** The account key the server reports: "0x…" for EVM, "sol:…" for Solana. */
+export function familyOf(address: string | null): WalletFamily | null {
+  return !address ? null : address.startsWith("sol:") ? "solana" : "evm";
+}
+export function displayAddress(address: string): string {
+  const a = address.startsWith("sol:") ? address.slice(4) : address;
+  return `${a.slice(0, 4 + (address.startsWith("sol:") ? 0 : 2))}…${a.slice(-4)}`;
+}
+
+interface AuthState {
+  /** Whether the server has MongoDB and AUTH_SECRET set. When false, the app runs on browser storage only. */
+  configured: boolean;
+  address: string | null;
+  busy: boolean;
+  ready: boolean;
+  error: string | null;
+  /**
+   * The wallet type picked at the start screen when accounts aren't enabled on the server (so no sign-in
+   * happens). With accounts, the type comes from the signed-in address instead.
+   */
+  chosenFamily: WalletFamily | null;
+  chooseFamily: (f: WalletFamily | null) => void;
+  init: () => Promise<void>;
+  signIn: (family: WalletFamily) => Promise<void>;
+  signOut: () => Promise<void>;
+  /** A server call said the session is gone: go back to the sign-in screen, keeping the canvas. */
+  sessionEnded: () => void;
+  /** Set when the signed-in account is listed in ADMIN_ACCOUNTS on the server. */
+  admin: boolean;
+}
+
+async function postJson<T>(url: string, body?: unknown): Promise<T> {
+  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}) });
+  const json = (await res.json().catch(() => null)) as (T & { error?: string }) | null;
+  if (!res.ok) throw new Error(json?.error ?? "Sign-in failed.");
+  return json as T;
+}
+
+const FAMILY_KEY = "afb.family.v1";
+let inited: Promise<void> | null = null;
+
+export const useAuthStore = create<AuthState>((set, get) => {
+  const remote = new RemoteFlowRepository(() => {
+    // The server says the session ended (expired or cleared): fall back to this browser.
+    setRepository(null);
+    set({ address: null, error: "Your session ended. Sign in again to sync." });
+  });
+  const apply = (address: string | null) => {
+    setRepository(address ? remote : null);
+    set({ address });
+  };
+
+  return {
+    configured: false,
+    admin: false,
+    address: null,
+    busy: false,
+    ready: false,
+    error: null,
+    chosenFamily: null,
+    chooseFamily: (f) => {
+      try {
+        if (f) window.localStorage.setItem(FAMILY_KEY, f);
+        else window.localStorage.removeItem(FAMILY_KEY);
+      } catch {
+        /* best effort */
+      }
+      set({ chosenFamily: f, error: null });
+    },
+
+    init: () => {
+      if (!inited) {
+        inited = (async () => {
+          try {
+            const res = await fetch("/api/auth/session", { cache: "no-store" });
+            const j = (await res.json()) as { configured: boolean; address: string | null; admin?: boolean };
+            set({ configured: j.configured, admin: !!j.admin });
+            apply(j.address);
+            try {
+              const f = window.localStorage.getItem(FAMILY_KEY);
+              if (f === "evm" || f === "solana") set({ chosenFamily: f });
+            } catch {
+              /* ignore */
+            }
+          } catch {
+            /* offline or no server: stay on browser storage */
+          } finally {
+            set({ ready: true });
+          }
+        })();
+      }
+      return inited;
+    },
+
+    signIn: async (family) => {
+      if (get().busy) return;
+      set({ busy: true, error: null });
+      try {
+        let address: string;
+        let sign: (message: string) => Promise<string>;
+        if (family === "solana") {
+          const wallet = detectSolanaWallet();
+          if (!wallet) throw new Error("No Solana wallet found. Install Phantom or Solflare, then try again.");
+          address = await connectSolana(wallet);
+          sign = async (m) => toBase64(await signSolanaMessage(wallet, m));
+        } else {
+          const provider = window.ethereum;
+          if (!provider) throw new Error("No EVM wallet found. Install MetaMask or Core, then try again.");
+          const w = useWalletStore.getState();
+          if (!w.address) await w.connect();
+          const a = useWalletStore.getState().address;
+          if (!a) throw new Error("Connect your wallet to sign in.");
+          address = a;
+          sign = async (m) => (await provider.request({ method: "personal_sign", params: [m, a] })) as string;
+        }
+
+        const r = await fetch(`/api/auth/nonce?family=${family}&address=${encodeURIComponent(address)}`, { cache: "no-store" });
+        const challenge = (await r.json()) as { nonce?: string; message?: string; error?: string };
+        if (!r.ok || !challenge.nonce || !challenge.message) throw new Error(challenge.error ?? "Couldn't start sign-in.");
+
+        const signature = await sign(challenge.message);
+        const out = await postJson<{ address: string }>("/api/auth/verify", { nonce: challenge.nonce, signature });
+        apply(out.address);
+        void fetch("/api/auth/session", { cache: "no-store" })
+          .then((r) => r.json())
+          .then((j: { admin?: boolean }) => set({ admin: !!j.admin }))
+          .catch(() => undefined);
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : "Sign-in failed.";
+        set({ error: /reject|denied|cancel/i.test(msg) ? "Signature cancelled." : msg });
+      } finally {
+        set({ busy: false });
+      }
+    },
+
+    sessionEnded: () => {
+      if (!get().configured || !get().address) return;
+      setRepository(null);
+      set({ address: null, admin: false, error: "Your session ended. Sign in again to keep going." });
+    },
+
+    signOut: async () => {
+      try {
+        await postJson("/api/auth/logout");
+      } catch {
+        /* the cookie expires on its own; still leave locally */
+      }
+      apply(null);
+      set({ admin: false });
+      get().chooseFamily(null);
+      // Leave nothing of this account's work on screen for whoever uses the browser next.
+      useFlowStore.setState({ nodes: [], edges: [], deployTarget: null, selectedNodeId: null, flowTitle: "Untitled flow" });
+    },
+  };
+});
+
+/** Which builder the user is in: from the signed-in account when accounts are on, else the start-screen choice. */
+export function useWalletFamily(): WalletFamily | null {
+  const configured = useAuthStore((s) => s.configured);
+  const address = useAuthStore((s) => s.address);
+  const chosen = useAuthStore((s) => s.chosenFamily);
+  return configured ? familyOf(address) : chosen;
+}

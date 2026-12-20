@@ -20,6 +20,7 @@ import { SOLC_VERSION } from "@/lib/solc-version";
 import type { ImportResult } from "@/lib/solidity-import";
 import type { VerifyResult } from "@/lib/solc-server";
 import { ImportPreview, type PreviewStatus } from "./ImportPreview";
+import { guardedFetch } from "@/lib/api-client";
 
 /* The parser is a few hundred KB, so it is only fetched the first time someone imports. */
 type ImporterModule = typeof import("@/lib/solidity-import");
@@ -309,7 +310,7 @@ export function ImportDialog({ onImported }: ImportDialogProps) {
         });
         return;
       }
-      const res = await fetch("/api/import-verify", {
+      const res = await guardedFetch("/api/import-verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -430,7 +431,7 @@ export function ImportDialog({ onImported }: ImportDialogProps) {
             aria-labelledby={titleId}
             aria-describedby={descId}
             tabIndex={-1}
-            className="relative flex flex-col w-full sm:max-w-6xl h-full sm:h-[min(90dvh,860px)] bg-[var(--bg-surface)] sm:rounded-2xl border-0 sm:border border-[var(--border-hairline)] shadow-[0_24px_64px_-12px_rgba(0,0,0,0.75)] outline-none overflow-hidden"
+            className="relative flex flex-col w-full sm:max-w-6xl h-full sm:h-[min(90dvh,860px)] bg-[var(--bg-surface)] sm:rounded-2xl border-0 sm:border border-[var(--border-hairline)] shadow-[0_24px_64px_-12px_var(--shadow-pop)] outline-none overflow-hidden"
           >
             {/* header */}
             <div className="shrink-0 flex items-start justify-between gap-3 px-4 sm:px-5 py-3.5 border-b border-[var(--border-hairline)]">

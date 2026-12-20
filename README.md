@@ -177,6 +177,168 @@ work: a contract's `baseConstructorCalls` (for parent constructors like
 `ERC20("Name","SYM")`) and a function's `extraModifiers` (for inherited
 modifiers like `onlyOwner` that don't need their own Modifier node).
 
+## Saved flows
+
+The **Flows** menu in the top bar saves and reopens flows without an account.
+
+- **Save** (Ctrl/Cmd+S) stores the flow in this browser's localStorage; **Save as a new copy**, rename and delete are in the same menu. The top bar shows whether the open flow is saved or has unsaved changes.
+- **Export / Open from a file** reads and writes `<name>.flow.json`. Files are validated on load (unknown node types, duplicate ids and files from other apps are rejected; connections to missing nodes are skipped with a notice). Use this to back up, move between browsers or share a flow.
+- **Draft autosave:** the canvas is saved as a draft a moment after each change and restored on the next visit.
+- Browser storage can be cleared by the user or the browser, so export anything you can't afford to lose.
+
+Storage sits behind the `FlowRepository` interface in `src/lib/flow-persistence.ts`. Browser storage is the default; once a user signs in, `getRepository()` returns the account-backed repository instead (see below).
+
+## Accounts and cloud flows (MongoDB)
+
+Optional. Without the settings below the app works exactly as before, with flows kept in the browser.
+
+1. Create a MongoDB database (Atlas or self-hosted) and set, in `.env.local`:
+   - `MONGODB_URI`: the connection string
+   - `MONGODB_DB`: database name (default `avalanche_flow_builder`)
+   - `AUTH_SECRET`: a random string of at least 32 characters (`openssl rand -base64 48`)
+2. Start the app. The **Flows** menu now shows **Sign in with wallet to sync**.
+
+How it works:
+- **Sign-in is a wallet signature**, no password and no fee. The **Sign in** window asks whether you use an EVM wallet or a Solana wallet (Phantom, Solflare, Backpack); EVM users also pick the chain to start on. The server issues a one-time nonce (valid 5 minutes, deleted on first use), the wallet signs the message, the server verifies it and sets an HTTP-only, SameSite=Lax session cookie (30 days, `Secure` in production). Solana signatures are verified as Ed25519 against the wallet's public key; EVM ones with viem. Accounts are keyed by address: `0x…` for EVM (unchanged from before) and `sol:<public key>` for Solana, so the two never collide. Smart-contract wallets that can't produce a plain signature aren't supported yet.
+- **Flows** live in the `flows` collection, always queried by owner address, so one user can't read or change another's flows even by guessing an id. Limits: 200 flows per account, 5 MB per request. Mutating requests must come from the same origin.
+- **Browser flows** can be copied into the account once from the Flows menu. The draft autosave always stays in the browser.
+- Indexes (`flows: owner + updatedAt`, a TTL on `authNonces`) are created on first connection.
+- For local development without a database, set `AFB_DEV_MEMORY_DB=1` (ignored in production). Flows then live in server memory and vanish on restart.
+
+The routes are `/api/auth/{session,nonce,verify,logout}` and `/api/flows[/id]`; the logic is in `src/server/`, with MongoDB isolated in `src/server/mongo-db.ts`.
+
+## Usage logging, plans and admin
+
+With accounts enabled, the server features that cost something to run need a signed-in account, and every call is logged against it. Without accounts configured (local development) they run open and unlogged.
+
+- **Gated and metered:** `compile`, `audit` (AI), `assistant` (AI), `verify` (import check), `deploy_preview`, `solana_overview`, `solana_cost`. The canvas, code view, importer and flow saving stay free. `solana_tx` (a transaction sent through the RPC proxy) is logged but never limited. Other RPC reads aren't logged.
+- **Users** are created on first sign-in (`users` collection: account key, family, plan, `planUntil`, created, last sign-in, sign-in count).
+- **Usage log** is the `usage` collection: one row per call (account, feature, time, HTTP status, duration). Only 2xx calls count toward a quota, so failed or invalid requests are free. Rows are kept until you delete them.
+- **Plans** are `free` and `pro`, with monthly limits (the month is UTC) in `src/server/plans.ts`, which is where to change the numbers. A user hitting a limit gets HTTP 402 (`code: "quota_exceeded"`) and a "Monthly limit reached" notice; an ended session gets 401 (`code: "signin_required"`) and returns to the sign-in screen with the canvas kept. Counting isn't atomic, so a burst of simultaneous calls can overshoot a limit by a few.
+- **Users see** their own usage under **Flows menu → Usage this month** (`GET /api/usage`).
+- **Admin:** set `ADMIN_ACCOUNTS` to a comma-separated list of wallet addresses (EVM or Solana). Those accounts get **Admin: usage and plans** in the Flows menu, which opens `/admin`: totals, per-account usage per feature, the latest calls, CSV exports (summary, or the raw call log) and a **Give Pro (30 days)** button. The same switch is `POST /api/admin/plan` with `{ owner, plan, days? }`; a payment webhook will call this later. A pro plan past `planUntil` counts as free.
+
+### AI cost, payments and the pricing page
+
+- **Models:** the audit and assistant use `claude-sonnet-5-5` by default. Set `AI_MODEL_AUDIT` / `AI_MODEL_ASSISTANT` to change either (a cheaper model suits the assistant). Requests are capped (audit: 60,000 characters; assistant: 40 messages, 8,000 characters each, 120,000 characters of canvas) so one call can't cost far more than the pricing table assumes. The assistant's fixed instructions are marked cacheable.
+- **Cost per account:** every AI call logs its model, token counts and an estimated dollar cost (`AI_PRICES` in `src/server/plans.ts`; update it when prices change). `/admin` shows estimated AI cost per account and in total, and the CSV exports include it. Users never see these figures.
+- **Limits** (free / pro per month): 100 / 5,000 compiles, 3 / 40 audits, 15 / 300 assistant messages, plus the others in `src/server/plans.ts`.
+- **Payments (Stripe, optional):** create a recurring monthly Price, set `STRIPE_SECRET_KEY`, `STRIPE_PRICE_PRO` and `STRIPE_WEBHOOK_SECRET`, and point a webhook at `/api/stripe/webhook` for `checkout.session.completed` and `customer.subscription.created/updated/deleted`. Without them the site runs and the Upgrade button says payments aren't switched on. Checkout and the billing portal are Stripe-hosted pages; no card data touches this app. The webhook verifies Stripe's signature, ignores out-of-order older events, and sets Pro to the end of the paid period plus 3 days of grace so a missed renewal event doesn't cut someone off. Cancelling keeps Pro until the period ends.
+- **`/pricing`** lists both plans from the live limits, upgrades through Stripe Checkout, and shows Manage billing to subscribers. The usage meter and the "limit reached" notice link to it.
+
+## Start screen
+
+Flava opens on a start screen: choose **EVM** or **Solana** first. With accounts enabled (see above) nothing else is shown until the user signs in with a wallet of that type; EVM users also pick the chain to start on. Choosing Solana opens the Solana builder. Without accounts configured there is nothing to sign in to, so the choice is just remembered in the browser (**Flows menu → Change** goes back). Signing out clears the canvas and returns to the start screen.
+
+## Chains
+
+**EVM:** Avalanche (Fuji, mainnet), Ethereum (Sepolia, mainnet), Base, Arbitrum, Optimism, Polygon and BNB Chain, each with a testnet and mainnet, defined in `src/lib/chains.ts`. Avalanche stays one click away in the Deploy tab; the rest are under **More chains**. Mainnets need the confirmation checkbox. The deploy script, Hardhat config and explorer links all come from the same registry, and the exported project includes every network. Add a chain by adding one line there, or use **Add your L1** below for any EVM chain with an RPC.
+
+Contracts compile for the **Cancun** EVM version (OpenZeppelin 5.x needs it for ERC-1155 and some utilities). All listed chains support it as of this release; if you target an older chain, check its EVM version first.
+
+**Solana:** the Solana tools (below) work for everyone. With accounts enabled you sign in with a Solana wallet; without accounts you connect a wallet or paste any address (read-only). Visual Solana program building and deployment are not part of this builder yet.
+
+## Solana tools (Helius)
+
+All Solana calls go through TypeScript route handlers that talk to [Helius](https://www.helius.dev); the API key stays on the server and never reaches the browser or any error message.
+
+Configure it in `.env.local`:
+
+```dotenv
+SOLANA_DEFAULT_NETWORK=devnet
+SOLANA_DEVNET_RPC_URL=https://api.devnet.solana.com
+SOLANA_TESTNET_RPC_URL=https://api.testnet.solana.com
+SOLANA_MAINNET_RPC_URL=https://api.mainnet-beta.solana.com
+HELIUS_API_KEY=
+```
+
+- `SOLANA_DEFAULT_NETWORK` is the network the Solana page opens on (`devnet`, `testnet` or `mainnet`; anything else means devnet).
+- `SOLANA_*_RPC_URL` is the endpoint for each network. The values above are Solana's public RPCs: fine for development, heavily rate limited.
+- `HELIUS_API_KEY` (create one at dashboard.helius.dev) sends **devnet and mainnet** through Helius instead, which adds priority-fee estimates and token/NFT lookups and raises the limits. Helius has no testnet, so testnet always uses `SOLANA_TESTNET_RPC_URL`. A `*.helius-rpc.com` URL placed in any `SOLANA_*_RPC_URL` also switches the Helius features on. `HELIUS_RPC_URL_<NETWORK>` is an explicit override that beats everything (dedicated node, tests).
+- On a non-Helius RPC the asset count shows "n/a" and priority fees fall back to percentiles of recent network fees.
+
+**Mainnet needs Helius.** Mainnet is only offered while Helius is configured (`HELIUS_API_KEY`, or a `helius-rpc.com` URL) and answering a health check (one credit, cached 60 s when healthy and 15 s when not, so it recovers by itself). Otherwise only devnet and testnet are available: the Mainnet button is disabled with the reason, the API answers 403 for mainnet, and `SOLANA_DEFAULT_NETWORK=mainnet` falls back to devnet.
+
+What a Solana user gets, with a Devnet / Testnet / Mainnet switch:
+- **Wallet:** SOL balance, token and NFT count (Helius DAS), and priority-fee levels (`getPriorityFeeEstimate`, or percentiles of recent fees on the public RPC).
+- **Deploy cost estimator:** enter a compiled program size and get rent for the program and program-data accounts, the refundable upload buffer, network fees, the total, and the balance the wallet needs at the peak. Rent is read **live from the network** for each account size instead of being hard-coded, so it follows any change to the rent rate (a 10x reduction has been proposed). Fees assume the base fee per transaction and about 1 KB of program per write; priority fees are extra.
+
+Routes (with accounts enabled they need a Solana session, same-origin, 60 requests a minute per account. Without accounts, `config`, `overview` and `deploy-cost` serve public chain data to anyone at 30 requests a minute per IP, and `rpc` answers 401):
+- `GET /api/solana/config` (no sign-in; reports the default network and which provider serves each one, never a URL)
+- `GET /api/solana/overview?cluster=devnet|testnet|mainnet`
+- `GET /api/solana/deploy-cost?cluster=&programBytes=&maxLenBytes=`
+- `POST /api/solana/rpc`: a pass-through limited to the methods a wallet-side deploy needs (blockhash, simulate, send, status, fee and rent lookups). Not an open proxy.
+
+The rate limiter is in memory per server instance; behind several instances use a shared store.
+
+### What it costs to run
+
+Helius plans (from helius.dev/pricing, checked 14 Dec 2026, so confirm before relying on them): Free $0 for 1M credits a month at 10 RPC requests per second and 2 DAS per second; Developer $49 for 10M credits, 50 RPC and 10 DAS per second; Business $499 for 100M credits; Professional $999 for 200M. A standard RPC call costs 1 credit, a DAS call 10, a Priority Fee API call 1.
+
+In this app one wallet-panel load is about 12 credits (balance 1, fee estimate 1, asset count 10) and is cached for 10 seconds per account. One deploy-cost quote is 3 credits. So the Free plan covers roughly 80,000 panel loads a month, and the Developer plan ten times that. DAS is the expensive call; remove the asset count if credits get tight. Hosting and MongoDB are separate costs.
+
+## Solana program builder (Anchor)
+
+Choose **Solana** on the start screen and the canvas becomes an Anchor program builder. Connect nodes to a **Program** node:
+
+| Node | Becomes |
+|---|---|
+| Program | `declare_id!` + `#[program] pub mod` |
+| Instruction | a handler `pub fn`, its `#[derive(Accounts)]` struct and its arguments |
+| Account | an `#[account]` struct with `#[derive(InitSpace)]` (size shown on the node) |
+| PDA | `seeds = [...], bump` for the Account node it is connected to (text, account and argument seeds) |
+| Data type / Event / Error codes | `AnchorSerialize` struct / `#[event]` / `#[error_code]` enum |
+| Custom Rust | raw Rust, inside the program module or after it |
+
+The **Code** tab shows `lib.rs`, the IDL (Anchor 0.30+ format, spec 0.1.0), a discriminators table (first 8 bytes of SHA-256 of `global:<ix>`, `account:<Name>` and `event:<Name>`), `client/` (a typed TypeScript client), `Cargo.toml`, `Anchor.toml` and a test stub, and downloads an **Anchor project (.zip)**. Problems (bad names, unknown account types, missing `max_len`, init without a payer or System Program, seeds that point at nothing…) show on the node and in the Code tab. **Import** reads an existing `lib.rs` back into nodes; anything it can't express is kept as Custom Rust. Four templates: Counter, SOL Vault, On-chain Notes, Poll.
+
+Code lives in `src/lib/solana/` (`anchor-compiler.ts`, `anchor-import.ts`, `rust-types.ts`, `anchor-project.ts`, `templates.ts`, `layout.ts`). Targets Anchor 0.31.1. The client (`client/idl.ts`, `client/index.ts`) has typed instruction builders, PDA helpers (`findCounterAddress(authority)`), account fetchers, event subscriptions and a custom-error lookup; it type-checks under `strict` and its PDAs, instruction data and account encoding were checked against the real `@coral-xyz/anchor` 0.31.1 runtime. It generates code; it does not compile or deploy it (run `anchor build` / `anchor test` yourself), and the generated IDL is a prediction that `anchor build` should reproduce.
+
+
+### Importing an existing Anchor program
+
+Paste your `lib.rs` anywhere on the Solana canvas (or press the Import button, drop a `.rs` file on the window, or upload one). A live preview shows the nodes it becomes as you type. Instruction bodies are kept exactly as written, an Accounts struct shared by several instructions is copied into each one, and anything the nodes can't express is kept as Custom Rust. **Check import** reads the Rust a second, independent way and confirms every instruction, account, event and error code made it into the nodes, then re-imports the generated code to confirm it round-trips. It is not a compile; run `anchor build` for that. Everything runs in the browser.
+
+### Deploying to devnet / testnet (Deploy tab)
+
+The **Deploy** tab uploads a compiled Anchor program (`target/deploy/<name>.so`, built with `anchor build`) to devnet or testnet using your own wallet.
+
+1. Pick the network, upload the `.so`, and upload the program keypair (or "Generate new", which downloads `<name>-keypair.json` and sets the Program ID in the diagram). Re-deploying to an existing Program ID upgrades it and needs only your wallet (the upgrade authority).
+2. Connect your wallet. "Get test SOL" requests an airdrop. A live cost quote shows rent (recoverable) and fees.
+3. Deploy. The binary is written to a buffer account in chunks, verified byte for byte, then deployed. An interrupted upload can be resumed, or the buffer closed to refund its rent.
+
+Your wallet signs every transaction in the browser; the RPC key never leaves the server (calls go through `/api/solana/rpc`). Mainnet is not offered from this tab.
+
+## Inspect, interact and lint tools
+
+**EVM (Code panel tabs)**
+- **Lint**: a rule-based first pass over the generated Solidity (tx.origin, reentrancy, unchecked calls, delegatecall, selfdestruct, missing access control, weak randomness, old compilers and more). It runs in the browser, is free and unmetered, and is not an audit.
+- **Interact**: call any function of the compiled or deployed contract (or a pasted ABI) at any address. Reads, simulation before sending, and writes via your wallet with decoded events. Mainnet and real-funds networks need an explicit confirmation.
+- **Tx**: paste a transaction hash to see the decoded call, events, status and, for reverts, the reason (custom errors included). Runs in the browser against the network's RPC.
+
+**Solana**
+- **Code > Lint**: Anchor-specific checks (missing signer or `has_one`, arbitrary CPI, unchecked accounts, `init_if_needed`, unchecked close, arithmetic, `remaining_accounts`, `unwrap`, narrowing casts).
+- **Inspect tab**: *Account* (balance, owner, rent, parsed token data, Anchor accounts decoded with your IDL or a pasted one, hex dump, list every account of one type); *Transaction* (instructions with names and accounts, inner calls, SOL and token changes, events, logs, error explanation); *PDA* (derive an address from seeds, locally).
+- Account and transaction lookups go through `/api/solana/account`, `/api/solana/tx` and `/api/solana/program-accounts` and count against the `solana_inspect` and `solana_decode` monthly quotas (free 300 / 200, pro 10000 / 5000).
+
+## Light and dark theme
+
+Everyone can choose Light, Dark or Match device. Dark is the default. The choice is a small button in the builder's top bar (it steps through the three), a three-way switch on the sign-in/start screen, `/pricing` and `/admin`, and it is remembered in the browser (`afb.theme`). It is applied by a tiny inline script before the page paints, so there is no dark flash on a light-theme reload, and it still works when browser storage is blocked (for that visit). All colours are tokens in `src/app/globals.css`; the light values are in the `:root[data-theme="light"]` block, so a new component only needs to use the `var(--…)` tokens to follow the theme.
+
+## Analytics (page views and deployments)
+
+With MongoDB configured, the app records page views and deployments in an `events` collection, and `/admin` shows them under "Traffic and deployments": page views, unique and returning visitors, views per day, top pages, referrers, deployments per day and per network (confirmed and failed), the latest deployments, and a CSV export (`/api/admin/analytics?days=30&format=csv`).
+
+- **Privacy:** no IP address, user agent or cookie is stored. A visitor is a random id the browser keeps in `localStorage` (`afb.vid`). Browsers sending Do Not Track or Global Privacy Control are not counted, and known bots are ignored. A signed-in account is attached by the server from the session, never taken from the request.
+- **Deployments** are reported by the browser after a confirmed deploy (or a failure that wasn't a wallet rejection) for both EVM and Solana, so treat them as analytics, not proof. The collection endpoint `POST /api/analytics/event` is public, same-site only, rate limited per IP and validates every field; it always answers 204.
+- Without MongoDB nothing is stored. Days are UTC. A very busy range reads at most the newest 200,000 events and says so on the page.
+
+## Avalanche L1s
+
+In the Deploy tab, **Add your L1** takes a name, RPC URL, chain ID, gas-token symbol and an optional explorer URL. Details are validated (https RPC, or http for localhost; no credentials in the URL; chain IDs of the built-in networks are refused), kept in this browser, and the L1 appears next to Fuji and Mainnet. **Test RPC** checks the endpoint answers with the chain ID you typed (some RPCs block browsers, in which case the wallet can still use it).
+
+Selecting the L1 uses the same flow as the other networks: the wallet is asked to switch, or to add the chain if it doesn't know it, and the deploy runs from your wallet. L1s are treated as real funds by default (untick the box for a test L1), which requires the confirmation checkbox before deploying. If the L1 has no explorer URL the result shows the transaction hash and address as plain text. The generated deploy script includes the Hardhat network entry to add for your L1.
+
 ## API routes
 
 - `POST /api/assistant` — `{ messages, graph }` → `{ reply, ops }`. The
@@ -203,4 +365,3 @@ modifiers like `onlyOwner` that don't need their own Modifier node).
   for `string`/`bytes`/array parameter types, but doesn't know your
   custom struct names, so a struct-typed parameter needs `memory` added
   by hand in its type field (e.g. `Proposal memory`).
-# evmbuilder1

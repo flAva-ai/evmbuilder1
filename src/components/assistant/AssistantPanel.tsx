@@ -21,6 +21,7 @@ import type {
   GraphSummaryEdge,
   GraphSummaryNode,
 } from "@/types/flow";
+import { guardedFetch } from "@/lib/api-client";
 
 let msgCounter = 0;
 function msgId() {
@@ -98,7 +99,7 @@ export function AssistantPanel({
         await new Promise((r) => setTimeout(r, mock.delayMs));
         result = { reply: mock.reply, ops: mock.ops };
       } else {
-        const res = await fetch("/api/assistant", {
+        const res = await guardedFetch("/api/assistant", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { withMetered } from "@/server/http";
 import { verifyRoundTrip } from "@/lib/solc-server";
 
 export const runtime = "nodejs";
@@ -15,7 +16,8 @@ interface VerifyRequest {
  * compares each contract's ABI and storage layout. Slow (two solc runs), so
  * the UI only calls it on demand.
  */
-export async function POST(req: NextRequest) {
+export const POST = (req: NextRequest) =>
+  withMetered(req, "verify", async () => {
   try {
     const body = (await req.json()) as VerifyRequest;
     if (!body?.original || !body?.generated) {
@@ -29,4 +31,4 @@ export async function POST(req: NextRequest) {
     const message = err instanceof Error ? err.message : "Unknown error";
     return NextResponse.json({ error: message }, { status: 500 });
   }
-}
+});

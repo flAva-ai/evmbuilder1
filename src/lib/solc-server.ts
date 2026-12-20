@@ -67,6 +67,7 @@ export function runSolc(
     settings: {
       outputSelection: { "*": { "*": selection } },
       optimizer: { enabled: true, runs: 200 },
+      evmVersion: "cancun",
     },
   };
 

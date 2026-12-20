@@ -1,19 +1,23 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Wallet, ChevronDown, LogOut, AlertTriangle } from "lucide-react";
-import { useWalletStore, networkForChainId } from "@/lib/wallet-store";
+import { useWalletStore, networkForChainId, resolveNetwork } from "@/lib/wallet-store";
 
 function truncate(address: string) {
   return `${address.slice(0, 6)}…${address.slice(-4)}`;
 }
 
 export function WalletButton() {
-  const { address, chainId, connecting, error, connect, disconnect, switchNetwork, network } =
+  const { address, chainId, connecting, error, connect, disconnect, switchNetwork, network, customNetworks, loadCustomNetworks } =
     useWalletStore();
   const [menuOpen, setMenuOpen] = useState(false);
 
-  const current = networkForChainId(chainId);
+  useEffect(() => {
+    loadCustomNetworks();
+  }, [loadCustomNetworks]);
+
+  const current = networkForChainId(chainId, customNetworks);
   const onFuji = !!current;
 
   if (!address) {
@@ -67,7 +71,7 @@ export function WalletButton() {
       {menuOpen && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} />
-          <div className="absolute right-0 top-[calc(100%+6px)] z-50 w-56 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[0_12px_32px_-8px_rgba(0,0,0,0.6)] overflow-hidden">
+          <div className="absolute right-0 top-[calc(100%+6px)] z-50 w-56 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[0_12px_32px_-8px_var(--shadow-pop)] overflow-hidden">
             <div className="px-3.5 py-3 border-b border-[var(--border-hairline)]">
               <div className="text-[10px] text-[var(--text-tertiary)] mb-0.5">Connected as</div>
               <div className="text-[12px] font-mono text-[var(--text-primary)]">{truncate(address)}</div>
@@ -81,7 +85,7 @@ export function WalletButton() {
                 className="w-full flex items-center gap-2 px-3.5 py-2.5 text-[12px] text-[var(--accent-warn)] hover:bg-[var(--bg-raised)] transition-colors"
               >
                 <AlertTriangle size={13} />
-                Switch to {network === "fuji" ? "Fuji testnet" : "Avalanche mainnet"}
+                Switch to {resolveNetwork(network, customNetworks).label}
               </button>
             )}
             <button

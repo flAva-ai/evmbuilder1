@@ -10,7 +10,12 @@ import { compileToSolidity } from "@/lib/compiler";
 import { highlightSolidity } from "@/lib/highlight-solidity";
 import { exportProjectZip, downloadBlob } from "@/lib/export-project";
 import { DeployPanel } from "./DeployPanel";
+import { InteractPanel } from "./InteractPanel";
+import { TxDecoderPanel } from "./TxDecoderPanel";
+import { LintView } from "@/components/lint/LintView";
+import { lintSolidity } from "@/lib/lint/solidity-lint";
 import type { AuditResponse, CompiledContractInfo, DeployPreviewResponse } from "@/types/flow";
+import { guardedFetch } from "@/lib/api-client";
 
 const SEVERITY_COLOR: Record<string, string> = {
   critical: "var(--accent-critical)",
@@ -20,7 +25,8 @@ const SEVERITY_COLOR: Record<string, string> = {
   info: "var(--text-tertiary)",
 };
 
-type Tab = "code" | "audit" | "deploy";
+type Tab = "code" | "lint" | "audit" | "deploy" | "interact" | "tx";
+const TAB_LABEL: Record<Tab, string> = { code: "Compiled code", lint: "Lint", audit: "Audit", deploy: "Deploy", interact: "Interact", tx: "Transaction" };
 
 /** Which contract in the file gets deployed. Only shown when there's a real choice. */
 function TargetPicker({
@@ -59,6 +65,7 @@ export function CodeView() {
   const deployTarget = useFlowStore((s) => s.deployTarget);
   const setDeployTarget = useFlowStore((s) => s.setDeployTarget);
   const network = useWalletStore((s) => s.network);
+  const customNetworks = useWalletStore((s) => s.customNetworks);
   const demoEnabled = useDemoStore((s) => s.enabled);
   const [tab, setTab] = useState<Tab>("code");
   const [copied, setCopied] = useState(false);
@@ -78,6 +85,8 @@ export function CodeView() {
     [nodes, edges, deployTarget]
   );
   const highlighted = useMemo(() => highlightSolidity(compiled.code), [compiled.code]);
+  const lint = useMemo(() => (compiled.errors.length ? null : lintSolidity(compiled.code)), [compiled.code, compiled.errors.length]);
+  const lintBadge = lint ? lint.counts.high + lint.counts.medium : 0;
 
   const scriptKey = compiled.canDeploy ? compiled.contractName : "";
   const scriptNet = `${scriptKey}@${network}`;
@@ -88,10 +97,26 @@ export function CodeView() {
   useEffect(() => {
     if (!showScript || !scriptKey) return;
     let cancelled = false;
-    fetch("/api/deploy-preview", {
+    guardedFetch("/api/deploy-preview", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code: compiled.code, contractName: scriptKey, network }),
+      body: JSON.stringify({
+        code: compiled.code,
+        contractName: scriptKey,
+        network,
+        customNetwork: (() => {
+          const c = customNetworks.find((n) => n.key === network);
+          return c
+            ? {
+                name: c.label,
+                chainId: c.chain.id,
+                rpcUrl: c.chain.rpcUrls.default.http[0],
+                symbol: c.chain.nativeCurrency.symbol,
+                explorerUrl: c.chain.blockExplorers?.default.url,
+              }
+            : undefined;
+        })(),
+      }),
     })
       .then((res) => (res.ok ? (res.json() as Promise<DeployPreviewResponse>) : null))
       .catch(() => null)
@@ -103,7 +128,7 @@ export function CodeView() {
     };
     // The script depends on the contract name only; compiled.code is just the payload.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showScript, scriptKey, network]);
+  }, [showScript, scriptKey, network, customNetworks]);
 
   async function handleCopy() {
     await navigator.clipboard.writeText(compiled.code);
@@ -135,7 +160,7 @@ export function CodeView() {
         setAuditResult(result);
         return;
       }
-      const res = await fetch("/api/audit", {
+      const res = await guardedFetch("/api/audit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ code: compiled.code }),
@@ -161,20 +186,22 @@ export function CodeView() {
       {/* header */}
       <div className="min-h-11 shrink-0 flex items-center justify-between gap-2 px-3 sm:px-4 border-b border-[var(--border-hairline)] flex-wrap py-1.5">
         <div className="flex items-center gap-1 overflow-x-auto thin-scroll">
-          {(["code", "audit", "deploy"] as Tab[]).map((t) => (
+          {(["code", "lint", "audit", "deploy", "interact", "tx"] as Tab[]).map((t) => (
             <button
               key={t}
               onClick={() => setTab(t)}
-              className={`shrink-0 text-[11.5px] font-medium px-3 py-1.5 rounded-md capitalize transition-colors ${
+              data-testid={`code-tab-${t}`}
+              className={`relative shrink-0 text-[11.5px] font-medium px-3 py-1.5 rounded-md capitalize transition-colors ${
                 tab === t
                   ? "bg-[var(--bg-raised)] text-[var(--text-primary)]"
                   : "text-[var(--text-tertiary)] hover:text-[var(--text-secondary)]"
               }`}
             >
-              <span className="hidden sm:inline">
-                {t === "code" ? "Compiled code" : t}
-              </span>
-              <span className="sm:hidden">{t === "code" ? "Code" : t}</span>
+              <span className="hidden sm:inline">{TAB_LABEL[t]}</span>
+              <span className="sm:hidden">{t === "code" ? "Code" : t === "tx" ? "Tx" : TAB_LABEL[t]}</span>
+              {t === "lint" && lintBadge > 0 && (
+                <span className="ml-1.5 inline-block min-w-4 text-center text-[9.5px] leading-4 rounded-full bg-[var(--accent-warn)]/20 text-[var(--accent-warn)]" data-testid="lint-badge">{lintBadge}</span>
+              )}
             </button>
           ))}
           {hasErrors && (
@@ -262,6 +289,13 @@ export function CodeView() {
           </pre>
         )}
 
+        {tab === "lint" &&
+          (lint ? (
+            <LintView report={lint} subject="contract" />
+          ) : (
+            <p className="p-4 sm:p-6 text-[12px] text-[var(--accent-warn)]">Fix the canvas errors first — {compiled.errors[0]}</p>
+          ))}
+
         {tab === "audit" && (
           <div className="p-4 sm:p-6">
             {auditError && (
@@ -317,6 +351,18 @@ export function CodeView() {
                 )}
               </div>
             )}
+          </div>
+        )}
+
+        {tab === "tx" && (
+          <div className="p-4 sm:p-6">
+            <TxDecoderPanel />
+          </div>
+        )}
+
+        {tab === "interact" && (
+          <div className="p-4 sm:p-6">
+            <InteractPanel />
           </div>
         )}
 

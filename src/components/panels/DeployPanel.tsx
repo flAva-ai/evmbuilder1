@@ -15,11 +15,16 @@ import {
 } from "lucide-react";
 import {
   useWalletStore,
-  NETWORKS,
+  resolveNetwork,
+  explorerUrl,
   getViemWalletClient,
   getViemPublicClient,
 } from "@/lib/wallet-store";
+import { NetworkPicker } from "./NetworkPicker";
 import type { AbiItem, CompileResponse } from "@/types/flow";
+import { guardedFetch } from "@/lib/api-client";
+import { trackDeploy } from "@/lib/analytics";
+import { useInteractStore } from "@/lib/evm/interact-store";
 
 interface DeployPanelProps {
   code: string;
@@ -43,11 +48,22 @@ function parseArgValue(type: string, raw: string): unknown {
   return raw;
 }
 
+/** A link when the network has an explorer, plain text when it doesn't (some L1s have none). */
+function Linkish({ href, className = "", children }: { href?: string; className?: string; children: React.ReactNode }) {
+  return href ? (
+    <a href={href} target="_blank" rel="noreferrer" className={className}>
+      {children}
+    </a>
+  ) : (
+    <span className={className.replace("hover:underline", "")}>{children}</span>
+  );
+}
+
 export function DeployPanel({ code, contractName, disabled }: DeployPanelProps) {
-  const { address, chainId, connect, switchNetwork, network, setNetwork } = useWalletStore();
-  const net = NETWORKS[network];
+  const { address, chainId, connect, switchNetwork, network, customNetworks } = useWalletStore();
+  const net = resolveNetwork(network, customNetworks);
   const onNetwork = chainId === net.chain.id;
-  const explorer = net.chain.blockExplorers.default.url;
+  const explorer = explorerUrl(net);
   const [confirmMainnet, setConfirmMainnet] = useState(false);
   const [abiCopied, setAbiCopied] = useState(false);
 
@@ -72,7 +88,7 @@ export function DeployPanel({ code, contractName, disabled }: DeployPanelProps) 
     setTxHash(null);
     setContractAddress(null);
     try {
-      const res = await fetch("/api/compile", {
+      const res = await guardedFetch("/api/compile", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ code, contractName }),
@@ -84,6 +100,8 @@ export function DeployPanel({ code, contractName, disabled }: DeployPanelProps) 
         );
       }
       setCompiled(data);
+      // The Interact tab uses this ABI, and the address once it's deployed.
+      useInteractStore.getState().setCompiled(data.abi as never, contractName);
       setStage("compiled");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Compilation failed");
@@ -114,11 +132,16 @@ export function DeployPanel({ code, contractName, disabled }: DeployPanelProps) 
       const receipt = await publicClient.waitForTransactionReceipt({ hash });
       if (receipt.contractAddress) {
         setContractAddress(receipt.contractAddress);
+        useInteractStore.getState().setDeployed(receipt.contractAddress, network);
       }
       setStage("done");
       setConfirmMainnet(false);
+      trackDeploy({ family: "evm", network: net.custom ? "custom-l1" : network, ok: !!receipt.contractAddress && receipt.status === "success", ref: receipt.contractAddress ?? hash, label: contractName });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Deployment failed or was rejected");
+      const msg = e instanceof Error ? e.message : "Deployment failed or was rejected";
+      // A wallet rejection is the user changing their mind, not a failed deployment.
+      if (!/reject|denied|cancel/i.test(msg)) trackDeploy({ family: "evm", network: net.custom ? "custom-l1" : network, ok: false, label: contractName });
+      setError(msg);
       setStage("compiled");
     }
   }
@@ -152,37 +175,21 @@ export function DeployPanel({ code, contractName, disabled }: DeployPanelProps) 
       {/* network */}
       <div>
         <div className="text-[10px] uppercase tracking-wide text-[var(--text-tertiary)] mb-1.5">Network</div>
-        <div role="radiogroup" aria-label="Network" className="inline-flex rounded-md border border-[var(--border-hairline)] p-0.5 bg-[var(--bg-raised)]">
-          {Object.values(NETWORKS).map((n) => (
-            <button
-              key={n.key}
-              role="radio"
-              aria-checked={network === n.key}
-              disabled={stage === "deploying" || stage === "confirming"}
-              onClick={() => {
-                setNetwork(n.key);
-                setConfirmMainnet(false);
-                setTxHash(null);
-                setContractAddress(null);
-                setError(null);
-                if (stage === "done") setStage("compiled");
-              }}
-              className={`text-[11.5px] font-medium px-3 py-1 rounded transition-colors ${
-                network === n.key
-                  ? n.mainnet
-                    ? "bg-[var(--accent-avax)] text-white"
-                    : "bg-[var(--bg-void)] text-[var(--text-primary)]"
-                  : "text-[var(--text-tertiary)] hover:text-[var(--text-primary)]"
-              }`}
-            >
-              {n.label}
-            </button>
-          ))}
-        </div>
+        <NetworkPicker
+          disabled={stage === "deploying" || stage === "confirming"}
+          onChange={() => {
+            setConfirmMainnet(false);
+            setTxHash(null);
+            setContractAddress(null);
+            setError(null);
+            if (stage === "done") setStage("compiled");
+          }}
+        />
         {net.mainnet && (
           <p className="mt-1.5 text-[11px] text-[var(--accent-warn)] leading-snug">
-            Mainnet uses real AVAX and a deployed contract can&apos;t be changed. Test on Fuji first and have the
-            contract audited before deploying anything that holds value.
+            {net.custom ? `${net.label} is marked as holding real funds.` : `${net.label} uses real ${net.chain.nativeCurrency.symbol}.`} A deployed
+            contract can&apos;t be changed. Test on a testnet or a test L1 first and have the contract audited before
+            deploying anything that holds value.
           </p>
         )}
       </div>
@@ -302,7 +309,7 @@ export function DeployPanel({ code, contractName, disabled }: DeployPanelProps) 
             {isPayableConstructor && (
               <div className="flex items-center gap-2">
                 <label className="text-[11px] font-mono text-[var(--text-tertiary)] w-28 shrink-0">
-                  value (AVAX)
+                  value ({net.chain.nativeCurrency.symbol})
                 </label>
                 <input
                   className="flex-1 text-[11.5px] font-mono bg-[var(--bg-raised)] border border-[var(--border-hairline)] rounded-md px-2 py-1 text-[var(--text-primary)] focus:outline-none focus:border-[var(--border-strong)]"
@@ -330,13 +337,13 @@ export function DeployPanel({ code, contractName, disabled }: DeployPanelProps) 
                 onChange={(e) => setConfirmMainnet(e.target.checked)}
                 className="mt-0.5 accent-[var(--accent-avax)]"
               />
-              I understand this deploys to Avalanche mainnet, costs real AVAX and can&apos;t be undone.
+              I understand this deploys to {net.label}, costs real {net.chain.nativeCurrency.symbol} and can&apos;t be undone.
             </label>
           )}
           <button
             onClick={handleDeploy}
             disabled={!canDeploy}
-            className="flex items-center gap-1.5 text-[11.5px] font-medium px-3 py-1.5 rounded-md bg-[#5b8def] text-white hover:opacity-90 disabled:opacity-40 transition-colors"
+            className="flex items-center gap-1.5 text-[11.5px] font-medium px-3 py-1.5 rounded-md bg-[var(--accent-link)] text-white hover:opacity-90 disabled:opacity-40 transition-colors"
           >
             {stage === "deploying" || stage === "confirming" ? (
               <Loader2 size={12} className="animate-spin" />
@@ -360,29 +367,25 @@ export function DeployPanel({ code, contractName, disabled }: DeployPanelProps) 
         <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-raised)] px-3.5 py-3 space-y-2">
           <div className="flex items-center gap-1.5 text-[11.5px] text-[var(--text-secondary)]">
             <span className="text-[var(--text-tertiary)] shrink-0">Tx:</span>
-            <a
-              href={`${explorer}/tx/${txHash}`}
-              target="_blank"
-              rel="noreferrer"
-              className="font-mono text-[#5b8def] hover:underline truncate flex items-center gap-1"
+            <Linkish
+              href={explorer ? `${explorer}/tx/${txHash}` : undefined}
+              className="font-mono text-[var(--accent-link)] hover:underline truncate flex items-center gap-1"
             >
               {txHash}
-              <ExternalLink size={10} className="shrink-0" />
-            </a>
+              {explorer && <ExternalLink size={10} className="shrink-0" />}
+            </Linkish>
           </div>
           {contractAddress && (
             <div className="flex items-center gap-1.5 text-[11.5px]">
               <CheckCircle2 size={13} className="text-[var(--accent-signal)] shrink-0" />
               <span className="text-[var(--text-tertiary)] shrink-0">Deployed at:</span>
-              <a
-                href={`${explorer}/address/${contractAddress}`}
-                target="_blank"
-                rel="noreferrer"
+              <Linkish
+                href={explorer ? `${explorer}/address/${contractAddress}` : undefined}
                 className="font-mono text-[var(--accent-signal)] hover:underline truncate flex items-center gap-1"
               >
                 {contractAddress}
-                <ExternalLink size={10} className="shrink-0" />
-              </a>
+                {explorer && <ExternalLink size={10} className="shrink-0" />}
+              </Linkish>
             </div>
           )}
         </div>
