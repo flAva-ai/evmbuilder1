@@ -48,6 +48,22 @@ async function postJson<T>(url: string, body?: unknown): Promise<T> {
 const FAMILY_KEY = "afb.family.v1";
 let inited: Promise<void> | null = null;
 
+/**
+ * Wallets (EIP-1193) usually reject with a plain object { code, message }, not an Error, so read both shapes.
+ * Exported for tests.
+ */
+export function signInErrorText(e: unknown): string {
+  const o = (e && typeof e === "object" ? e : {}) as { code?: number | string; message?: unknown; shortMessage?: unknown; reason?: unknown; data?: { message?: unknown } };
+  const raw = [e instanceof Error ? e.message : null, o.shortMessage, o.message, o.reason, o.data?.message, typeof e === "string" ? e : null].find((x) => typeof x === "string" && x.trim()) as string | undefined;
+  const code = o.code;
+  if (code === 4001 || code === "ACTION_REJECTED" || (raw && /reject|denied|cancel/i.test(raw))) return "Signature cancelled.";
+  if (code === -32002) return "Your wallet already has a request waiting. Open the wallet extension, finish or reject it, then try again.";
+  if (code === 4100) return "Your wallet hasn't approved this site yet. Open the wallet, unlock it and approve the connection, then try again.";
+  if (code === 4900 || code === 4901) return "Your wallet isn't connected to a network. Open the wallet and check it's online, then try again.";
+  if (raw) return `Sign-in failed: ${raw.slice(0, 200)}${code !== undefined ? ` (code ${code})` : ""}`;
+  return code !== undefined ? `Sign-in failed (wallet error code ${code}). Open the wallet and check it is unlocked and has this site connected.` : "Sign-in failed. Open the wallet and check it is unlocked, then try again.";
+}
+
 export const useAuthStore = create<AuthState>((set, get) => {
   const remote = new RemoteFlowRepository(() => {
     // The server says the session ended (expired or cleared): fall back to this browser.
@@ -118,7 +134,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
           const w = useWalletStore.getState();
           if (!w.address) await w.connect();
           const a = useWalletStore.getState().address;
-          if (!a) throw new Error("Connect your wallet to sign in.");
+          if (!a) throw new Error(useWalletStore.getState().error ?? "Connect your wallet to sign in.");
           address = a;
           sign = async (m) => (await provider.request({ method: "personal_sign", params: [m, a] })) as string;
         }
@@ -135,8 +151,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
           .then((j: { admin?: boolean }) => set({ admin: !!j.admin }))
           .catch(() => undefined);
       } catch (e) {
-        const msg = e instanceof Error ? e.message : "Sign-in failed.";
-        set({ error: /reject|denied|cancel/i.test(msg) ? "Signature cancelled." : msg });
+        set({ error: signInErrorText(e) });
       } finally {
         set({ busy: false });
       }

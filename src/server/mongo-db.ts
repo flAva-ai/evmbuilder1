@@ -2,6 +2,26 @@ import { MongoClient, type Collection } from "mongodb";
 import type { BillingUpdate, EventDoc, FlowDb, FlowDoc, NonceDoc, Plan, UsageDoc, UsageRow, UserDoc } from "./flow-db";
 import { NONCE_TTL_SECONDS, memoryDbEnabled } from "./config";
 import { MemoryFlowDb } from "./memory-db";
+import { HttpError } from "./flows-service";
+
+/** Turns a MongoDB failure into a plain instruction. Never includes the connection string or password. */
+export function explainMongoError(e: unknown): string {
+  const err = e as { name?: string; code?: number | string; message?: string; codeName?: string };
+  const text = `${err?.name ?? ""} ${err?.codeName ?? ""} ${err?.message ?? ""}`;
+  let why: string;
+  if (/bad auth|AuthenticationFailed|authentication failed/i.test(text) || err?.code === 18)
+    why = "MongoDB rejected the username or password in MONGODB_URI. Check the database user in Atlas (Database Access) and that the password in the URI is current. If it has symbols like @ : / ? # then URL-encode them, or use a password with letters and digits only.";
+  else if (/not authorized|Unauthorized|requires authentication/i.test(text) || err?.code === 13)
+    why = "The database user can connect but isn't allowed to read and write. In Atlas, Database Access, give it the 'readWriteAnyDatabase' role (or read/write on this database).";
+  else if (/ENOTFOUND|querySrv|EBADNAME|getaddrinfo/i.test(text))
+    why = "That cluster address couldn't be found. Copy the connection string again from Atlas (Connect, Drivers) and check for typos.";
+  else if (/Invalid scheme|Invalid connection string|MongoParseError|URI must|must be a string|Invalid URI|escaped/i.test(text) || err?.name === "MongoParseError")
+    why = "MONGODB_URI isn't a valid connection string. It should start with mongodb+srv:// or mongodb://, with no quotes or spaces around it, and any special characters in the password URL-encoded.";
+  else if (/ServerSelection|timed out|ETIMEDOUT|ECONNREFUSED|ECONNRESET|Topology|SSL|TLS|whitelist|ReplicaSetNoPrimary/i.test(text) || err?.name === "MongoServerSelectionError" || err?.name === "MongoNetworkError")
+    why = "Couldn't reach MongoDB. In Atlas, open Network Access and allow 0.0.0.0/0 (Vercel's addresses change, so a fixed list won't work), and check the cluster isn't paused.";
+  else why = "Couldn't connect to MongoDB. Check the Vercel function logs for the exact error.";
+  return `The database connection failed. ${why}`;
+}
 
 const globalForMongo = globalThis as unknown as { __afbMongo?: Promise<FlowDb>; __afbMem?: MemoryFlowDb };
 
@@ -14,7 +34,12 @@ export function getDb(): Promise<FlowDb> {
   if (!globalForMongo.__afbMongo) {
     const uri = process.env.MONGODB_URI;
     if (!uri) throw new Error("MONGODB_URI is not set.");
-    const client = new MongoClient(uri, { serverSelectionTimeoutMS: 8000 });
+    let client: MongoClient;
+    try {
+      client = new MongoClient(uri, { serverSelectionTimeoutMS: 8000 });
+    } catch (e) {
+      throw new HttpError(503, explainMongoError(e)); // a malformed URI throws right here
+    }
     const p = client
       .connect()
       .then(async () => {
@@ -25,7 +50,8 @@ export function getDb(): Promise<FlowDb> {
       })
       .catch((e) => {
         globalForMongo.__afbMongo = undefined; // let the next request retry
-        throw e;
+        console.error("MongoDB connection failed:", (e as Error)?.name, (e as Error)?.message?.replace(/mongodb(\+srv)?:\/\/\S+/gi, "mongodb://…"));
+        throw new HttpError(503, explainMongoError(e));
       });
     globalForMongo.__afbMongo = p;
   }
