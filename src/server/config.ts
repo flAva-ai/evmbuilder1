@@ -9,6 +9,16 @@ export function accountsConfigured(): boolean {
   return secretOk && (!!process.env.MONGODB_URI || memoryDbEnabled());
 }
 
+/** Says exactly what is wrong with the account settings (never the values), or null when they are fine. */
+export function accountsProblem(): string | null {
+  const problems: string[] = [];
+  const secret = process.env.AUTH_SECRET;
+  if (!secret) problems.push("AUTH_SECRET is not set");
+  else if (secret.length < 32) problems.push(`AUTH_SECRET is only ${secret.length} characters (it needs at least 32; make one with: openssl rand -base64 48)`);
+  if (!process.env.MONGODB_URI && !memoryDbEnabled()) problems.push("MONGODB_URI is not set");
+  return problems.length ? problems.join("; ") : null;
+}
+
 export function authSecret(): string {
   const s = process.env.AUTH_SECRET;
   if (!s || s.length < 32) throw new Error("AUTH_SECRET must be set to a random string of at least 32 characters.");

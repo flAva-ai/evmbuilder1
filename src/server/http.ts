@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { COOKIE_NAME, MAX_BODY_BYTES, accountsConfigured } from "./config";
+import { COOKIE_NAME, MAX_BODY_BYTES, accountsConfigured, accountsProblem } from "./config";
 import { readSessionToken } from "./session";
 import { HttpError } from "./flows-service";
 import { getDb } from "./mongo-db";
@@ -38,7 +38,7 @@ export async function readJson(req: NextRequest): Promise<unknown> {
 }
 
 export function requireConfigured() {
-  if (!accountsConfigured()) throw new HttpError(503, "Accounts aren't set up on this server (MONGODB_URI and AUTH_SECRET are missing).");
+  if (!accountsConfigured()) throw new HttpError(503, `Accounts aren't set up on this server: ${accountsProblem()}. On Vercel, add the variables for the Production environment, then redeploy (changes only apply to new deployments).`);
 }
 
 export function currentUser(req: NextRequest): string | null {
