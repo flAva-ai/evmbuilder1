@@ -1,3 +1,4 @@
+import { stringToHex } from "viem";
 import { create } from "zustand";
 import { setRepository } from "@/lib/flow-persistence";
 import { RemoteFlowRepository } from "@/lib/remote-flow-repository";
@@ -136,7 +137,18 @@ export const useAuthStore = create<AuthState>((set, get) => {
           const a = useWalletStore.getState().address;
           if (!a) throw new Error(useWalletStore.getState().error ?? "Connect your wallet to sign in.");
           address = a;
-          sign = async (m) => (await provider.request({ method: "personal_sign", params: [m, a] })) as string;
+          sign = async (m) => {
+            // Hex is what the spec expects and what every wallet accepts; some (Phantom, Coinbase, Trust) refuse raw text.
+            const hex = stringToHex(m);
+            try {
+              return (await provider.request({ method: "personal_sign", params: [hex, a] })) as string;
+            } catch (e) {
+              const code = (e as { code?: number })?.code;
+              if (code === 4001 || code === -32002 || /reject|denied|cancel/i.test(String((e as Error)?.message))) throw e;
+              // A few older wallets only take plain text; try that once before giving up.
+              return (await provider.request({ method: "personal_sign", params: [m, a] })) as string;
+            }
+          };
         }
 
         const r = await fetch(`/api/auth/nonce?family=${family}&address=${encodeURIComponent(address)}`, { cache: "no-store" });
