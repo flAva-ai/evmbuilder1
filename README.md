@@ -406,6 +406,15 @@ The scheduled check is `/api/monitor/run`. Set `CRON_SECRET` (16+ characters) in
 `*/5 * * * *` (needs a paid Vercel plan) or call the URL from any scheduler such as cron-job.org with the header
 `Authorization: Bearer <CRON_SECRET>`. Webhook and custom RPC addresses must be public https addresses.
 
+### Publish on Vercel
+
+The dApp front end tab (EVM and Solana) has **Publish on Vercel**: paste a Vercel token (vercel.com/account/tokens),
+optionally a team id, and Flava builds the generated Next.js app on your account and shows the live address. The
+request goes through `/api/vercel-deploy` so the token reaches Vercel from the server; it is used for that request
+only and is never stored or logged. Only public `NEXT_PUBLIC_*` settings (contract address, cluster, app name) are
+added to the build, and build errors are shown with the last log lines. Counted as `vercel_deploy` (free 10 / pro 300 a
+month). For tests, `AFB_VERCEL_API` points the server at a mock (ignored in production).
+
 ## Avalanche L1s
 
 In the Deploy tab, **Add your L1** takes a name, RPC URL, chain ID, gas-token symbol and an optional explorer URL. Details are validated (https RPC, or http for localhost; no credentials in the URL; chain IDs of the built-in networks are refused), kept in this browser, and the L1 appears next to Fuji and Mainnet. **Test RPC** checks the endpoint answers with the chain ID you typed (some RPCs block browsers, in which case the wallet can still use it).

@@ -14,14 +14,15 @@ export const FEATURES = {
   solana_decode: "Solana transaction lookups",
   solana_tx: "Solana transactions sent",
   monitor_check: "Monitor checks run by hand",
+  vercel_deploy: "Vercel deployments",
 } as const;
 export type Feature = keyof typeof FEATURES;
 export const isFeature = (f: string): f is Feature => f in FEATURES;
 
 /** Monthly limits per plan (the month is UTC). Change the numbers here when you set your prices. */
 export const PLAN_LIMITS: Record<Plan, Record<Feature, number | null>> = {
-  free: { compile: 100, audit: 3, assistant: 15, verify: 30, explorer_verify: 30, deploy_preview: 200, solana_overview: 600, solana_cost: 300, solana_inspect: 300, solana_decode: 200, solana_tx: null, monitor_check: 100 },
-  pro: { compile: 5000, audit: 40, assistant: 300, verify: 1000, explorer_verify: 1000, deploy_preview: 5000, solana_overview: 30000, solana_cost: 10000, solana_inspect: 10000, solana_decode: 5000, solana_tx: null, monitor_check: 3000 },
+  free: { compile: 100, audit: 3, assistant: 15, verify: 30, explorer_verify: 30, deploy_preview: 200, solana_overview: 600, solana_cost: 300, solana_inspect: 300, solana_decode: 200, solana_tx: null, monitor_check: 100, vercel_deploy: 10 },
+  pro: { compile: 5000, audit: 40, assistant: 300, verify: 1000, explorer_verify: 1000, deploy_preview: 5000, solana_overview: 30000, solana_cost: 10000, solana_inspect: 10000, solana_decode: 5000, solana_tx: null, monitor_check: 3000, vercel_deploy: 300 },
 };
 
 /** How many monitors an account can keep. */

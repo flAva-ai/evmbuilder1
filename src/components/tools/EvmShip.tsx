@@ -12,6 +12,7 @@ import { downloadBlob } from "@/lib/export-project";
 import { EVM_CI, FRONTEND_CI } from "@/lib/github";
 import { explorerUrl, resolveNetwork, useWalletStore } from "@/lib/wallet-store";
 import { GithubExport } from "./GithubExport";
+import { VercelDeploy } from "./VercelDeploy";
 import { Busy, FilePreview, Note, btnCls, primaryBtn } from "./parts";
 
 function useDappFiles(code: string, contractName: string) {
@@ -56,6 +57,15 @@ export function EvmDapp({ code, contractName }: { code: string; contractName: st
           <button className={btnCls} data-testid="dapp-download" onClick={async () => downloadBlob(await zipFiles(files, `${contractName}-app`), `${contractName}-app.zip`)}>
             <Download size={12} /> Download the app
           </button>
+          <VercelDeploy
+            source={{
+              defaultName: `${contractName}-app`.replace(/[^A-Za-z0-9]+/g, "-").toLowerCase().replace(/^-+|-+$/g, "").slice(0, 50) || "my-app",
+              build: async () => {
+                const addr = files.find((f) => f.path === ".env.example")?.content.match(/NEXT_PUBLIC_CONTRACT_ADDRESS=(0x[0-9a-fA-F]{40})/)?.[1];
+                return { files, env: { NEXT_PUBLIC_APP_NAME: contractName, ...(addr ? { NEXT_PUBLIC_CONTRACT_ADDRESS: addr } : {}) } };
+              },
+            }}
+          />
         </div>
       )}
     </div>

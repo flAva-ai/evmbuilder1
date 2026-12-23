@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Download } from "lucide-react";
 import type { AnchorResult } from "@/lib/solana/anchor-compiler";
 import { anchorProjectFiles } from "@/lib/solana/anchor-project";
@@ -9,9 +9,11 @@ import { zipFiles } from "@/lib/dapp/zip";
 import { downloadBlob } from "@/lib/export-project";
 import { FRONTEND_CI, SOLANA_CI } from "@/lib/github";
 import { GithubExport } from "../tools/GithubExport";
+import { VercelDeploy } from "../tools/VercelDeploy";
 import { FilePreview, Note, btnCls } from "../tools/parts";
 
 export function SolanaDapp({ result }: { result: AnchorResult }) {
+  const [cluster, setCluster] = useState("devnet");
   const files = useMemo(() => (result.idl ? generateSolanaDapp({ programName: result.programName, idl: result.idl }) : null), [result]);
   if (!files) return <Note tone="warn" testid="sol-dapp-blocked">Fix the errors on the canvas first. The app is generated from the program&apos;s IDL.</Note>;
   return (
@@ -24,6 +26,15 @@ export function SolanaDapp({ result }: { result: AnchorResult }) {
       <button className={btnCls} data-testid="sol-dapp-download" onClick={async () => downloadBlob(await zipFiles(files, `${result.programName}-app`), `${result.programName}-app.zip`)}>
         <Download size={12} /> Download the app
       </button>
+      <div>
+        <div className="text-[10px] uppercase tracking-wide text-[var(--text-tertiary)] mb-1.5">Cluster the published app talks to</div>
+        <select className="text-[11.5px] bg-[var(--bg-raised)] border border-[var(--border-hairline)] rounded-md px-2 py-1.5 text-[var(--text-primary)]" value={cluster} onChange={(e) => setCluster(e.target.value)} data-testid="sol-dapp-cluster">
+          <option value="devnet">devnet</option>
+          <option value="testnet">testnet</option>
+          <option value="mainnet-beta">mainnet</option>
+        </select>
+      </div>
+      <VercelDeploy source={{ defaultName: `${result.programName}-app`.replace(/[^A-Za-z0-9]+/g, "-").toLowerCase().replace(/^-+|-+$/g, "").slice(0, 50) || "my-app", build: async () => ({ files, env: { NEXT_PUBLIC_SOLANA_CLUSTER: cluster, NEXT_PUBLIC_APP_NAME: result.programName } }) }} />
     </div>
   );
 }
