@@ -20,6 +20,14 @@ export const SOLIDITY_RULES: RuleInfo[] = [
   { id: "unbounded-loop", title: "Loop over an array that can grow" },
   { id: "ecrecover", title: "ecrecover without a zero-address check" },
   { id: "inline-assembly", title: "Inline assembly" },
+  { id: "unchecked-erc20", title: "ERC-20 transfer result ignored" },
+  { id: "strict-balance", title: "Strict equality on the contract balance" },
+  { id: "msg-value-loop", title: "msg.value used inside a loop" },
+  { id: "signature-replay", title: "Signature checked but never marked used" },
+  { id: "arbitrary-send", title: "Ether sent to an address the caller chooses" },
+  { id: "shadowing", title: "Local variable hides a state variable" },
+  { id: "unprotected-implementation", title: "Upgradeable implementation can be initialized by anyone" },
+  { id: "centralization", title: "Owner can mint without limit" },
 ];
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -230,6 +238,22 @@ export function lintSolidity(source: string): LintReport {
           }
         }
 
+        // ERC-20 transfer whose result is ignored (tokens like USDT return nothing, others return false instead of reverting)
+        if (n.type === "ExpressionStatement") {
+          const c2 = memberCall(n.expression);
+          if (c2 && ((c2.member === "transfer" && c2.args.length === 2) || (c2.member === "transferFrom" && c2.args.length === 3))) {
+            add("unchecked-erc20", "medium", n, "ERC-20 transfer result ignored", `${c2.member} returns a bool that isn't checked. A token that returns false instead of reverting would leave your accounting wrong.`, "Use OpenZeppelin's SafeERC20 (safeTransfer / safeTransferFrom).", scope);
+          }
+        }
+        // balance == x can be broken by anyone sending ether
+        if (n.type === "BinaryOperation" && (n.operator === "==" || n.operator === "!=") && inCond.has(n)) {
+          const isBal = (e: Node) => e?.type === "MemberAccess" && e.memberName === "balance" && e.expression?.type === "FunctionCall" && e.expression.expression?.name === "address";
+          if (isBal(n.left) || isBal(n.right)) add("strict-balance", "low", n, "Strict equality on the contract balance", "Anyone can force ether into a contract (selfdestruct, coinbase), so a check that the balance equals an exact amount can be broken.", "Compare with >= or <=, or track deposits in your own variable.", scope);
+        }
+        // msg.value inside a loop is counted every pass
+        if ((n.type === "ForStatement" || n.type === "WhileStatement" || n.type === "DoWhileStatement") && containsNode(n.body, (x) => x.type === "MemberAccess" && x.memberName === "value" && x.expression?.type === "Identifier" && x.expression.name === "msg")) {
+          add("msg-value-loop", "medium", n, "msg.value used inside a loop", "msg.value is the same on every pass, so the same payment can be counted once per iteration.", "Read msg.value once, and subtract what each iteration uses.", scope);
+        }
         // unbounded loops over state arrays
         if (n.type === "ForStatement" || n.type === "WhileStatement") {
           const cond = n.type === "ForStatement" ? n.conditionExpression : n.condition;
@@ -264,6 +288,34 @@ export function lintSolidity(source: string): LintReport {
         }
       }
 
+      /* ---- signature replay: a signature is verified but no state is recorded ---- */
+      if (!isCtor && containsNode(body, (x) => (x.type === "FunctionCall" && x.expression?.type === "Identifier" && x.expression.name === "ecrecover") || (memberCall(x)?.member === "recover" && memberCall(x)?.target?.name === "ECDSA")) && !stateWrites.length) {
+        add("signature-replay", "medium", fn, "Signature checked but never marked used", "The function verifies a signature but writes no state, so the same signature can be submitted again and again.", "Include a nonce or deadline in the signed message and record each one as used (a mapping or incrementing counter).", scope);
+      }
+
+      /* ---- ether sent to a caller-chosen address with no guard ---- */
+      const paramNames = new Set<string>((fn.parameters ?? []).map((p: Node) => p.name).filter(Boolean));
+      const guarded = mods.some((m) => GUARD_MODIFIER.test(m) && !/nonReentrant/i.test(m)) || conds.some((c) => containsNode(c, (x) => isMsgSender(x)));
+      if (!guarded && !isCtor && (fn.visibility === "public" || fn.visibility === "external" || fn.visibility === "default")) {
+        walk(body, (n) => {
+          const c = memberCall(n);
+          if (c && (c.member === "call" || c.member === "send" || c.member === "transfer") && n.expression?.type !== "x") {
+            const tgt = c.target?.type === "FunctionCall" && c.target.expression?.name === "payable" ? c.target.arguments?.[0] : c.target;
+            const withValue = n.expression?.type === "NameValueExpression" || c.member !== "call";
+            if (withValue && tgt?.type === "Identifier" && paramNames.has(tgt.name) && (c.member !== "transfer" || c.args.length === 1)) {
+              add("arbitrary-send", "high", n, "Ether sent to an address the caller chooses", `${tgt.name} is a parameter, and nothing restricts who may call ${fn.name}. Anyone can send the contract's ether to themselves.`, "Send only to msg.sender after reducing their recorded balance, or restrict the function.", scope);
+            }
+          }
+        });
+      }
+
+      /* ---- locals that hide state variables ---- */
+      const locals: Node[] = [...(fn.parameters ?? [])];
+      walk(body, (n) => {
+        if (n.type === "VariableDeclarationStatement") for (const v of n.variables ?? []) if (v) locals.push(v);
+      });
+      for (const v of locals) if (v?.name && stateVars.has(v.name)) add("shadowing", "low", v, `${v.name} hides a state variable`, `A local variable called ${v.name} has the same name as a state variable, so ${v.name} inside ${fn.name ?? "the function"} no longer means the stored value.`, "Rename the local, for example with a leading underscore.", scope);
+
       /* ---- access control ---- */
       const external = fn.visibility === "public" || fn.visibility === "external" || fn.visibility === "default";
       const changesState = !["view", "pure"].includes(fn.stateMutability ?? "");
@@ -281,6 +333,20 @@ export function lintSolidity(source: string): LintReport {
         }
       }
     };
+
+    {
+      const baseNames: string[] = (contract.baseContracts ?? []).map((b: Node) => b.baseName.namePath);
+      if (baseNames.some((b) => /^Initializable$|Upgradeable$/.test(b)) && contract.kind === "contract") {
+        const ctor = contract.subNodes.find((x: Node) => x.type === "FunctionDefinition" && x.isConstructor);
+        if (!ctor || !JSON.stringify(ctor.body ?? {}).includes("_disableInitializers")) {
+          add("unprotected-implementation", "medium", ctor ?? contract, "Upgradeable implementation can be initialized by anyone", "The bare implementation contract isn't locked, so anyone can call initialize on it directly and take ownership of it.", "Add constructor() { _disableInitializers(); } to the implementation.", contract.name);
+        }
+      }
+      const mintFn = contract.subNodes.find((x: Node) => x.type === "FunctionDefinition" && /^mint/i.test(x.name ?? "") && (x.modifiers ?? []).some((m: Node) => /owner|admin|role|minter/i.test(m.name)));
+      if (mintFn && !baseNames.some((b) => /Capped/.test(b)) && !/cap|maxSupply|MAX_SUPPLY/i.test(source)) {
+        add("centralization", "info", mintFn, "Owner can mint without limit", "The owner can create any amount of tokens at any time, which holders have to trust them not to do.", "Add a supply cap (ERC20Capped), or hand minting to a multisig or timelock and say so in your docs.", contract.name);
+      }
+    }
 
     for (const sub of contract.subNodes) {
       if (sub.type === "FunctionDefinition") analyse(sub, sub.isConstructor ? "constructor" : sub.isReceiveEther ? "receive" : sub.isFallback ? "fallback" : sub.name ?? "function");

@@ -11,8 +11,10 @@ interface InteractState {
   /** Address and network the contract was deployed to from this page. */
   address: string | null;
   addressNetwork: string | null;
+  /** ABI-encoded constructor arguments (hex, no 0x) of that deployment, for explorer verification. */
+  ctorArgs: string;
   setCompiled: (abi: Abi, name: string) => void;
-  setDeployed: (address: string, network: string) => void;
+  setDeployed: (address: string, network: string, ctorArgs?: string) => void;
   clearDeployed: () => void;
 }
 
@@ -21,7 +23,8 @@ export const useInteractStore = create<InteractState>((set) => ({
   abiName: "",
   address: null,
   addressNetwork: null,
-  setCompiled: (abi, abiName) => set({ abi, abiName, address: null, addressNetwork: null }),
-  setDeployed: (address, addressNetwork) => set({ address, addressNetwork }),
-  clearDeployed: () => set({ address: null, addressNetwork: null }),
+  ctorArgs: "",
+  setCompiled: (abi, abiName) => set({ abi, abiName, address: null, addressNetwork: null, ctorArgs: "" }),
+  setDeployed: (address, addressNetwork, ctorArgs = "") => set({ address, addressNetwork, ctorArgs }),
+  clearDeployed: () => set({ address: null, addressNetwork: null, ctorArgs: "" }),
 }));

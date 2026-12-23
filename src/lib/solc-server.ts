@@ -41,7 +41,12 @@ export interface SolcMessage {
 
 export interface SolcContract {
   abi: unknown[];
-  evm?: { bytecode?: { object: string } };
+  evm?: {
+    bytecode?: { object: string };
+    deployedBytecode?: { object: string };
+    gasEstimates?: { creation?: { codeDepositCost?: string; executionCost?: string; totalCost?: string }; external?: Record<string, string>; internal?: Record<string, string> };
+    methodIdentifiers?: Record<string, string>;
+  };
   storageLayout?: {
     storage: { label: string; offset: number; slot: string; type: string }[];
     types: Record<string, { label: string; encoding?: string; numberOfBytes?: string }> | null;
@@ -171,5 +176,40 @@ export function verifyRoundTrip(original: string, generated: string): VerifyResu
       ...extra.map((name) => ({ contract: name, abi: "missing", storage: "different" }) as const),
     ],
     verdict: allGood ? "identical" : "different",
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Explorer verification: the exact standard-json input we compile    */
+/* ------------------------------------------------------------------ */
+
+export interface VerificationInput {
+  /** Standard JSON input (all sources, including the OpenZeppelin files the contract imports). */
+  standardJson: string;
+  /** "Contract.sol:Name" */
+  contractName: string;
+  /** e.g. "v0.8.36+commit.8a079791" */
+  compilerVersion: string;
+}
+
+/** Collects every file the compiler read so an explorer can recompile to identical bytecode. */
+export function buildVerificationInput(code: string, contractName: string): VerificationInput | { error: string } {
+  const used: Record<string, { content: string }> = {};
+  const collecting = (p: string) => {
+    const r = findImports(p);
+    if ("contents" in r) used[p] = { content: r.contents };
+    return r;
+  };
+  const settings = { optimizer: { enabled: true, runs: 200 }, evmVersion: "cancun", outputSelection: { "*": { "*": ["abi", "evm.bytecode", "evm.deployedBytecode", "metadata"] } } };
+  const out = JSON.parse(solc.compile(JSON.stringify({ language: "Solidity", sources: { [SOURCE_NAME]: { content: code } }, settings }), { import: collecting }));
+  const errors = (out.errors ?? []).filter((m: SolcMessage) => m.severity === "error");
+  if (errors.length) return { error: errors.map((e: SolcMessage) => e.formattedMessage).join("\n") };
+  if (!out.contracts?.[SOURCE_NAME]?.[contractName]) return { error: `Contract "${contractName}" not found in the compiled output.` };
+  const sources = { [SOURCE_NAME]: { content: code }, ...used };
+  const commit = /commit\.([0-9a-f]+)/.exec(solc.version())?.[1] ?? "";
+  return {
+    standardJson: JSON.stringify({ language: "Solidity", sources, settings }),
+    contractName: `${SOURCE_NAME}:${contractName}`,
+    compilerVersion: `v${solc.version().split("+")[0]}+commit.${commit}`,
   };
 }

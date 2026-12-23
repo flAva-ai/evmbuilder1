@@ -174,3 +174,40 @@ export function parseProgramAccount(data: Uint8Array): { programData: PublicKey 
   if (b.length < PROGRAM_ACCOUNT_BYTES || b.readUInt32LE(0) !== 2) return null;
   return { programData: new PublicKey(b.subarray(4, 36)) };
 }
+
+/** SetAuthority: hand the upgrade authority to `newAuthority`, or make the program immutable when it is null. The new authority doesn't sign, so a wrong address is unrecoverable. */
+export function setUpgradeAuthorityInstruction(programId: PublicKey, current: PublicKey, newAuthority: PublicKey | null): TransactionInstruction {
+  const keys = [
+    { pubkey: programDataAddress(programId), isSigner: false, isWritable: true },
+    { pubkey: current, isSigner: true, isWritable: false },
+  ];
+  if (newAuthority) keys.push({ pubkey: newAuthority, isSigner: false, isWritable: false });
+  return new TransactionInstruction({ programId: LOADER_V3, keys, data: tag(4) });
+}
+
+/** SetAuthorityChecked: like SetAuthority, but the new authority must sign too, which proves its key is held by someone. */
+export function setUpgradeAuthorityCheckedInstruction(programId: PublicKey, current: PublicKey, newAuthority: PublicKey): TransactionInstruction {
+  return new TransactionInstruction({
+    programId: LOADER_V3,
+    keys: [
+      { pubkey: programDataAddress(programId), isSigner: false, isWritable: true },
+      { pubkey: current, isSigner: true, isWritable: false },
+      { pubkey: newAuthority, isSigner: true, isWritable: false },
+    ],
+    data: tag(7),
+  });
+}
+
+/** Close a program for good: its programdata rent goes to `recipient`. The program ID can never be reused. */
+export function closeProgramInstruction(programId: PublicKey, recipient: PublicKey, authority: PublicKey): TransactionInstruction {
+  return new TransactionInstruction({
+    programId: LOADER_V3,
+    keys: [
+      { pubkey: programDataAddress(programId), isSigner: false, isWritable: true },
+      { pubkey: recipient, isSigner: false, isWritable: true },
+      { pubkey: authority, isSigner: true, isWritable: false },
+      { pubkey: programId, isSigner: false, isWritable: true },
+    ],
+    data: tag(5),
+  });
+}

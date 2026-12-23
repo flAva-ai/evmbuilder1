@@ -5,6 +5,7 @@ import { AlertTriangle, CheckCircle2, ExternalLink, FlaskConical, Loader2, Play,
 import { isAddress, parseEventLogs, type Abi } from "viem";
 import { explorerUrl, getViemPublicClient, getViemWalletClient, resolveNetwork, useWalletStore } from "@/lib/wallet-store";
 import { abiFunctions, formatResult, formatValue, friendlyError, parseAbiText, parseAmount, parseArgs, type AbiFn } from "@/lib/evm/interact";
+import { feeEstimate } from "@/lib/evm/simulate";
 import { useInteractStore } from "@/lib/evm/interact-store";
 import { NetworkPicker } from "./NetworkPicker";
 
@@ -25,6 +26,7 @@ interface Ctx extends Loaded {
   onNetwork: boolean;
   sendBlocked: string | null;
   explorer: string | null;
+  symbol: string;
 }
 
 type Call =
@@ -127,6 +129,7 @@ function WriteCard({ fn, ctx }: { fn: AbiFn; ctx: Ctx }) {
   const [values, setValues] = useState<string[]>([]);
   const [value, setValue] = useState("");
   const [call, setCall] = useState<Call>({ status: "idle" });
+  const [warnedKey, setWarnedKey] = useState<string | null>(null);
   const payable = fn.stateMutability === "payable";
   const busy = call.status === "busy";
 
@@ -150,7 +153,9 @@ function WriteCard({ fn, ctx }: { fn: AbiFn; ctx: Ctx }) {
       const sim = (await pc.simulateContract(req)) as { result: unknown };
       let gas = "";
       try {
-        gas = `Estimated gas: ${(await pc.estimateContractGas(req)).toString()}`;
+        const g = await pc.estimateContractGas(req);
+        const fee = await feeEstimate(pc, g, ctx.symbol);
+        gas = `Estimated gas: ${g.toString()}${fee ? ` (${fee})` : ""}`;
       } catch {
         /* the estimate is a bonus */
       }
@@ -164,6 +169,19 @@ function WriteCard({ fn, ctx }: { fn: AbiFn; ctx: Ctx }) {
     if (!ctx.wallet) return;
     const p = prepare();
     if (!p) return;
+    // Pre-flight: a call that would revert is stopped before the wallet prompt. A second click on the same inputs sends anyway.
+    const key = JSON.stringify([fn.signature, values, value]);
+    if (warnedKey !== key) {
+      setCall({ status: "busy", what: "Checking first…" });
+      try {
+        await getViemPublicClient(ctx.network).simulateContract({ address: ctx.address, abi: ctx.abi, functionName: fn.name, args: p.args, value: p.value, account: ctx.wallet } as never);
+      } catch (e) {
+        setWarnedKey(key);
+        setCall({ status: "error", text: `Simulation says this would fail: ${friendlyError(e)} Click Send again to send it anyway.` });
+        return;
+      }
+    }
+    setWarnedKey(null);
     setCall({ status: "busy", what: "Confirm in your wallet…" });
     try {
       const hash = await getViemWalletClient(ctx.wallet, ctx.network).writeContract({
@@ -330,7 +348,7 @@ export function InteractPanel() {
 
   const stale = loaded && loaded.network !== network;
   const sendBlocked = !wallet ? "Connect a wallet to send transactions." : !onNetwork ? `Switch your wallet to ${net.label}.` : net.mainnet && !confirmMainnet ? `Confirm below that this is ${net.label} and uses real ${net.chain.nativeCurrency.symbol}.` : null;
-  const ctx: Ctx | null = loaded && !stale ? { ...loaded, wallet, onNetwork, sendBlocked, explorer } : null;
+  const ctx: Ctx | null = loaded && !stale ? { ...loaded, wallet, onNetwork, sendBlocked, explorer, symbol: net.chain.nativeCurrency.symbol } : null;
 
   return (
     <div className="max-w-2xl space-y-4" data-testid="interact-panel">

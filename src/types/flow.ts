@@ -331,10 +331,19 @@ export interface AbiItem {
   stateMutability?: string;
 }
 
+export interface CompileDetail {
+  sizes: { name: string; deployed: number; init: number }[];
+  gas: { creation: { codeDepositCost?: string; executionCost?: string; totalCost?: string } | null; external: Record<string, string> };
+  methodIds: Record<string, string>;
+  optimizer: { enabled: boolean; runs: number; evmVersion: string };
+}
+
 export interface CompileResponse {
   abi: AbiItem[];
   bytecode: `0x${string}`;
   warnings: string[];
+  /** Only when the request asked for `detail`. */
+  detail?: CompileDetail;
 }
 
 export type DeployNetwork = "fuji" | "avalanche-mainnet" | (string & {});

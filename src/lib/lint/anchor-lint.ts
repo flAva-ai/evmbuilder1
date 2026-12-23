@@ -18,6 +18,9 @@ export const ANCHOR_RULES: RuleInfo[] = [
   { id: "remaining-accounts", title: "remaining_accounts" },
   { id: "unwrap", title: "unwrap / expect" },
   { id: "narrowing-cast", title: "Narrowing integer cast" },
+  { id: "token-account-unchecked", title: "Token account with no mint or owner check" },
+  { id: "duplicate-mutable", title: "Same account type passed twice" },
+  { id: "user-bump", title: "Bump chosen by the caller" },
 ];
 
 const AUTHORITY_NAME = /^(authority|owner|admin|payer|signer|creator|governor|manager|operator|user|depositor|voter|maker|taker|sender|player|member|delegate|multisig|treasury_authority)$|_(authority|owner|admin|signer)$/;
@@ -159,6 +162,26 @@ export function lintAnchor(source: string): LintReport {
       if (m && authorityFieldOf.has(m[1]) && isMut(f) && !/\binit(_if_needed)?\b/.test(f.attrs) && !hasConstraint(f)) {
         const auth = authorityFieldOf.get(m[1])!;
         add("missing-has-one", "high", f.line, `${f.name} isn't tied to its ${auth}`, `${m[1]} stores a ${auth}, but nothing here checks that it is the signer. Any user could pass in someone else's ${m[1]} and change it.`, `Add has_one = ${auth} to #[account(...)], with a Signer field of the same name.`, scope);
+      }
+    }
+
+    // Two mutable accounts of one type can be the very same account, so a transfer "from a to b" can be a to a.
+    const byType = new Map<string, Field[]>();
+    for (const f of s.fields) {
+      const tm = /^Account\s*<\s*'\w+\s*,\s*(\w+)\s*>$/.exec(f.type);
+      if (tm && isMut(f) && !/\binit(_if_needed)?\b/.test(f.attrs)) byType.set(tm[1], [...(byType.get(tm[1]) ?? []), f]);
+    }
+    for (const [ty, fs] of byType) {
+      if (fs.length > 1 && !fs.some((f) => /\.key\(\)\s*!=|\bkey\s*\(\)\s*!=|!=/.test(f.attrs)) && ty !== "Mint") {
+        add("duplicate-mutable", "medium", fs[1].line, `${fs.map((f) => f.name).join(" and ")} could be the same account`, `Both are mutable ${ty} accounts. A caller can pass one account for both, which breaks logic that assumes they are different (transfers, swaps).`, `Add constraint = ${fs[0].name}.key() != ${fs[1].name}.key() to one of them.`, scope);
+      }
+    }
+    for (const f of s.fields) {
+      if (/^Account\s*<\s*'\w+\s*,\s*(?:\w+::)*TokenAccount\s*>$/.test(f.type) && !/\btoken::|\bassociated_token::|\bconstraint\b|\baddress\b|\bseeds\b|\binit(_if_needed)?\b/.test(f.attrs)) {
+        add("token-account-unchecked", "medium", f.line, `${f.name} has no mint or owner check`, "Any token account of any mint can be passed in, so a worthless token can be swapped for the one you expect.", "Add token::mint = <mint> and token::authority = <owner> (or associated_token::mint / authority) to #[account(...)].", scope);
+      }
+      if (/\bbump\s*=\s*(?:(?:args|params|data|input)\.\w*bump|bump_seed|\w*_bump)\b/.test(f.attrs)) {
+        add("user-bump", "low", f.line, `${f.name}: bump comes from the caller`, "If the caller picks the bump, they can use a non-canonical one and create a second address for the same seeds.", "Use bump alone (Anchor finds the canonical one), or bump = account.bump from stored data.", scope);
       }
     }
 

@@ -12,6 +12,8 @@ import { exportProjectZip, downloadBlob } from "@/lib/export-project";
 import { DeployPanel } from "./DeployPanel";
 import { InteractPanel } from "./InteractPanel";
 import { TxDecoderPanel } from "./TxDecoderPanel";
+import { EvmTools } from "@/components/tools/EvmTools";
+import { useArtifacts, isCurrent } from "@/lib/evm/artifacts-store";
 import { LintView } from "@/components/lint/LintView";
 import { lintSolidity } from "@/lib/lint/solidity-lint";
 import type { AuditResponse, CompiledContractInfo, DeployPreviewResponse } from "@/types/flow";
@@ -25,8 +27,8 @@ const SEVERITY_COLOR: Record<string, string> = {
   info: "var(--text-tertiary)",
 };
 
-type Tab = "code" | "lint" | "audit" | "deploy" | "interact" | "tx";
-const TAB_LABEL: Record<Tab, string> = { code: "Compiled code", lint: "Lint", audit: "Audit", deploy: "Deploy", interact: "Interact", tx: "Transaction" };
+type Tab = "code" | "lint" | "audit" | "deploy" | "interact" | "tx" | "tools";
+const TAB_LABEL: Record<Tab, string> = { code: "Compiled code", lint: "Lint", audit: "Audit", deploy: "Deploy", interact: "Interact", tx: "Transaction", tools: "Tools" };
 
 /** Which contract in the file gets deployed. Only shown when there's a real choice. */
 function TargetPicker({
@@ -139,9 +141,13 @@ export function CodeView() {
   async function handleExportZip() {
     setExporting(true);
     try {
+      // If the tools already compiled this exact contract, the download includes the generated tests.
+      const art = useArtifacts.getState();
+      const abi = isCurrent(art, compiled.code, compiled.contractName) ? (art.data?.abi as never) : undefined;
       const blob = await exportProjectZip({
         code: compiled.code,
         contractName: compiled.contractName,
+        abi,
       });
       downloadBlob(blob, `${compiled.contractName || "avalanche-contract"}.zip`);
     } finally {
@@ -186,7 +192,7 @@ export function CodeView() {
       {/* header */}
       <div className="min-h-11 shrink-0 flex items-center justify-between gap-2 px-3 sm:px-4 border-b border-[var(--border-hairline)] flex-wrap py-1.5">
         <div className="flex items-center gap-1 overflow-x-auto thin-scroll">
-          {(["code", "lint", "audit", "deploy", "interact", "tx"] as Tab[]).map((t) => (
+          {(["code", "lint", "audit", "deploy", "interact", "tx", "tools"] as Tab[]).map((t) => (
             <button
               key={t}
               onClick={() => setTab(t)}
@@ -354,6 +360,17 @@ export function CodeView() {
           </div>
         )}
 
+        {tab === "tools" && (
+          <div className="p-4 sm:p-6">
+            <EvmTools
+              key={compiled.contractName}
+              code={compiled.code}
+              contractName={compiled.contractName}
+              blocked={hasErrors ? `Fix the canvas errors first: ${compiled.errors[0]}` : !compiled.canDeploy ? "Add a concrete contract to use the tools." : undefined}
+            />
+          </div>
+        )}
+
         {tab === "tx" && (
           <div className="p-4 sm:p-6">
             <TxDecoderPanel />
@@ -391,6 +408,7 @@ export function CodeView() {
                 code={compiled.code}
                 contractName={compiled.contractName}
                 disabled={hasErrors}
+                onReviewSecurity={() => setTab("lint")}
               />
             )}
             {hasErrors && (

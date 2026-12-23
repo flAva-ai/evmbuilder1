@@ -1,4 +1,4 @@
-import type { BillingUpdate, EventDoc, FlowDb, FlowDoc, NonceDoc, Plan, UsageDoc, UsageRow, UserDoc } from "./flow-db";
+import type { BillingUpdate, EventDoc, FlowDb, FlowDoc, NonceDoc, Plan, UsageDoc, UsageRow, UserDoc, MonitorDoc, AlertDoc } from "./flow-db";
 
 /** In-memory stand-in for MongoDB. Used by tests and by `AFB_DEV_MEMORY_DB=1` for local development only. */
 export class MemoryFlowDb implements FlowDb {
@@ -7,6 +7,8 @@ export class MemoryFlowDb implements FlowDb {
   users = new Map<string, UserDoc>();
   usage: UsageDoc[] = [];
   events: EventDoc[] = [];
+  monitors = new Map<string, MonitorDoc>();
+  alerts: AlertDoc[] = [];
 
   async listFlows(owner: string) {
     return [...this.flows.values()]
@@ -133,6 +135,44 @@ export class MemoryFlowDb implements FlowDb {
   async eventsSince(since: number, limit: number) {
     const out: EventDoc[] = [];
     for (let i = this.events.length - 1; i >= 0 && out.length < limit; i--) if (this.events[i].at >= since) out.push(this.events[i]);
+    return out;
+  }
+
+  async listMonitors(owner: string) {
+    return [...this.monitors.values()].filter((m) => m.owner === owner).sort((a, b) => b.createdAt - a.createdAt).map((m) => structuredClone(m));
+  }
+  async getMonitor(owner: string, id: string) {
+    const m = this.monitors.get(id);
+    return m && m.owner === owner ? structuredClone(m) : null;
+  }
+  async countMonitors(owner: string) {
+    return [...this.monitors.values()].filter((m) => m.owner === owner).length;
+  }
+  async insertMonitor(doc: MonitorDoc) {
+    this.monitors.set(doc._id, structuredClone(doc));
+  }
+  async updateMonitor(owner: string, id: string, patch: Partial<MonitorDoc>) {
+    const m = this.monitors.get(id);
+    if (!m || m.owner !== owner) return false;
+    Object.assign(m, structuredClone(patch));
+    return true;
+  }
+  async deleteMonitor(owner: string, id: string) {
+    const m = this.monitors.get(id);
+    if (!m || m.owner !== owner) return false;
+    this.monitors.delete(id);
+    return true;
+  }
+  async dueMonitors(limit: number) {
+    return [...this.monitors.values()].filter((m) => m.enabled).sort((a, b) => (a.state.lastRunAt ?? 0) - (b.state.lastRunAt ?? 0)).slice(0, limit).map((m) => structuredClone(m));
+  }
+  async insertAlert(doc: AlertDoc) {
+    this.alerts.push(structuredClone(doc));
+    if (this.alerts.length > 50_000) this.alerts.splice(0, 10_000);
+  }
+  async listAlerts(owner: string, limit: number) {
+    const out: AlertDoc[] = [];
+    for (let i = this.alerts.length - 1; i >= 0 && out.length < limit; i--) if (this.alerts[i].owner === owner) out.push(structuredClone(this.alerts[i]));
     return out;
   }
 }

@@ -7,7 +7,12 @@ export const runtime = "nodejs";
 interface CompileRequest {
   code: string;
   contractName: string;
+  /** Also return sizes and solc's static gas estimates (used by the Tools tab). */
+  detail?: boolean;
 }
+
+const DETAIL_SELECTION = ["abi", "evm.bytecode.object", "evm.deployedBytecode.object", "evm.gasEstimates", "evm.methodIdentifiers"];
+const sizeOf = (hex?: string) => Math.floor((hex?.length ?? 0) / 2);
 
 export const POST = (req: NextRequest) =>
   withMetered(req, "compile", async () => {
@@ -21,7 +26,7 @@ export const POST = (req: NextRequest) =>
       );
     }
 
-    const { errors, warnings, contracts } = runSolc(body.code);
+    const { errors, warnings, contracts } = body.detail ? runSolc(body.code, DETAIL_SELECTION) : runSolc(body.code);
 
     if (errors.length > 0) {
       return NextResponse.json(
@@ -57,10 +62,23 @@ export const POST = (req: NextRequest) =>
       );
     }
 
+    const base = { abi: contract.abi, bytecode: `0x${bytecode}`, warnings: warnings.map((w) => w.formattedMessage) };
+    if (!body.detail) return NextResponse.json(base);
+
     return NextResponse.json({
-      abi: contract.abi,
-      bytecode: `0x${bytecode}`,
-      warnings: warnings.map((w) => w.formattedMessage),
+      ...base,
+      detail: {
+        // Contract sizes: what must stay under the 24,576-byte deployed limit (EIP-170) and the 49,152-byte init-code limit (EIP-3860).
+        sizes: Object.entries(contracts)
+          .filter(([, c]) => c.evm?.bytecode?.object)
+          .map(([name, c]) => ({ name, deployed: sizeOf(c.evm?.deployedBytecode?.object), init: sizeOf(c.evm?.bytecode?.object) })),
+        gas: {
+          creation: contract.evm?.gasEstimates?.creation ?? null,
+          external: contract.evm?.gasEstimates?.external ?? {},
+        },
+        methodIds: contract.evm?.methodIdentifiers ?? {},
+        optimizer: { enabled: true, runs: 200, evmVersion: "cancun" },
+      },
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unknown error";

@@ -111,7 +111,54 @@ function checkAbort(ctx: Ctx) {
 }
 
 /** Signs (local signers first, then the wallet) and sends one transaction; resolves once it is confirmed. */
+export interface SolSimulation {
+  ok: boolean;
+  /** Plain-English reason when the transaction would fail. */
+  reason?: string;
+  logs: string[];
+  unitsConsumed?: number;
+  /** Network base fee in lamports (priority fees not included). */
+  feeLamports: number;
+}
+
+const BASE_FEE_LAMPORTS = 5000;
+
+/** Turns a failed simulation into one readable sentence. */
+export function explainSimulationFailure(err: unknown, logs: string[]): string {
+  const text = JSON.stringify(err);
+  if (/InsufficientFundsForRent|InsufficientFunds|"Custom":1\b/.test(text) && /insufficient|InsufficientFunds/i.test(text + logs.join(" "))) return "The wallet doesn't have enough SOL for this transaction.";
+  if (/AccountNotFound/.test(text)) return "The wallet account doesn't exist on this network yet. It needs some SOL first (on devnet, use a faucet).";
+  if (/BlockhashNotFound/.test(text)) return "The network didn't recognise the recent blockhash. Try again.";
+  const logLine = [...logs].reverse().find((l) => /Error|failed|insufficient|custom program error/i.test(l));
+  const clean = logLine?.replace(/^Program log: /, "").replace(/^Program \w+ /, "");
+  return `The network says this would fail${clean ? `: ${clean}` : ""}${err ? ` (${text})` : ""}.`;
+}
+
+/** Runs the transaction against the cluster without signing or sending it. Returns null when the RPC can't simulate. */
+export async function simulateInstructions(conn: Connection, payer: PublicKey, ixs: TransactionInstruction[]): Promise<SolSimulation | null> {
+  try {
+    const { blockhash, lastValidBlockHeight } = await conn.getLatestBlockhash("confirmed");
+    const tx = new Transaction({ feePayer: payer, blockhash, lastValidBlockHeight }).add(...ixs);
+    const res = await conn.simulateTransaction(tx);
+    const v = res?.value;
+    if (!v) return null;
+    const logs = v.logs ?? [];
+    return {
+      ok: !v.err,
+      ...(v.err ? { reason: explainSimulationFailure(v.err, logs) } : {}),
+      logs,
+      ...(typeof v.unitsConsumed === "number" ? { unitsConsumed: v.unitsConsumed } : {}),
+      feeLamports: BASE_FEE_LAMPORTS,
+    };
+  } catch {
+    return null;
+  }
+}
+
 async function sendAndConfirm(ctx: Ctx, ixs: TransactionInstruction[], localSigners: Keypair[]): Promise<string> {
+  // Pre-flight: a transaction that is going to fail is stopped before the wallet is asked to sign it.
+  const pre = await simulateInstructions(ctx.conn, ctx.wallet.publicKey, ixs);
+  if (pre && !pre.ok) throw new Error(pre.reason ?? "The network says this transaction would fail.");
   for (let attempt = 0; attempt < 3; attempt++) {
     checkAbort(ctx);
     const { blockhash, lastValidBlockHeight } = await ctx.conn.getLatestBlockhash("confirmed");
@@ -362,4 +409,9 @@ export function explorerTx(sig: string, cluster: DeployCluster): string {
 }
 export function explorerAddress(addr: string, cluster: DeployCluster): string {
   return `https://explorer.solana.com/address/${addr}?cluster=${cluster}`;
+}
+
+/** Sends one transaction made of `ixs`, signed by the wallet, and waits for it to confirm. */
+export async function sendInstructions(conn: Connection, wallet: WalletSigner, ixs: TransactionInstruction[], localSigners: Keypair[] = []): Promise<string> {
+  return sendAndConfirm({ conn, wallet, emit: () => {} }, ixs, localSigners);
 }

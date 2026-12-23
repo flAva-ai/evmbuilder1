@@ -907,10 +907,10 @@ export function importSolidity(rawSource: string): ImportResult {
             message: `${path.replace("@openzeppelin/contracts/", "")} no longer exists in OpenZeppelin 5, which this builder compiles against.`,
             line: lineOf(child),
           });
-        } else if (!path.startsWith("@openzeppelin/contracts/")) {
+        } else if (!path.startsWith("@openzeppelin/contracts/") && !path.startsWith("@openzeppelin/contracts-upgradeable/")) {
           diagnostics.push({
             level: "warning",
-            message: `Import “${path}” can't be resolved by the built-in compiler — only @openzeppelin/contracts is available. The import is kept, so compile it in your own project.`,
+            message: `Import “${path}” can't be resolved by the built-in compiler — only @openzeppelin/contracts and @openzeppelin/contracts-upgradeable are available. The import is kept, so compile it in your own project.`,
             line: lineOf(child),
           });
         }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { encodeAbiParameters } from "viem";
 import {
   Hammer,
   Loader2,
@@ -21,32 +22,23 @@ import {
   getViemPublicClient,
 } from "@/lib/wallet-store";
 import { NetworkPicker } from "./NetworkPicker";
+import { SecurityNotice } from "@/components/lint/SecurityNotice";
+import { simulateDeploy, type DeploySim } from "@/lib/evm/simulate";
+import { lintSolidity } from "@/lib/lint/solidity-lint";
 import type { AbiItem, CompileResponse } from "@/types/flow";
 import { guardedFetch } from "@/lib/api-client";
 import { trackDeploy } from "@/lib/analytics";
 import { useInteractStore } from "@/lib/evm/interact-store";
+import { parseArgValue } from "@/lib/evm/args";
 
 interface DeployPanelProps {
   code: string;
+  onReviewSecurity?: () => void;
   contractName: string;
   disabled: boolean;
 }
 
 type Stage = "idle" | "compiling" | "compiled" | "deploying" | "confirming" | "done";
-
-function parseArgValue(type: string, raw: string): unknown {
-  const t = type.trim();
-  if (t.startsWith("uint") || t.startsWith("int")) {
-    return BigInt(raw.trim() || "0");
-  }
-  if (t === "bool") {
-    return raw.trim() === "true" || raw.trim() === "1";
-  }
-  if (t.endsWith("[]") || t === "tuple") {
-    return JSON.parse(raw);
-  }
-  return raw;
-}
 
 /** A link when the network has an explorer, plain text when it doesn't (some L1s have none). */
 function Linkish({ href, className = "", children }: { href?: string; className?: string; children: React.ReactNode }) {
@@ -59,13 +51,16 @@ function Linkish({ href, className = "", children }: { href?: string; className?
   );
 }
 
-export function DeployPanel({ code, contractName, disabled }: DeployPanelProps) {
+export function DeployPanel({ code, contractName, disabled, onReviewSecurity }: DeployPanelProps) {
+  const lintReport = useMemo(() => lintSolidity(code), [code]);
   const { address, chainId, connect, switchNetwork, network, customNetworks } = useWalletStore();
   const net = resolveNetwork(network, customNetworks);
   const onNetwork = chainId === net.chain.id;
   const explorer = explorerUrl(net);
   const [confirmMainnet, setConfirmMainnet] = useState(false);
   const [abiCopied, setAbiCopied] = useState(false);
+  const [sim, setSim] = useState<DeploySim | null>(null);
+  const [warnedKey, setWarnedKey] = useState<string | null>(null);
 
   const [stage, setStage] = useState<Stage>("idle");
   const [error, setError] = useState<string | null>(null);
@@ -109,14 +104,55 @@ export function DeployPanel({ code, contractName, disabled }: DeployPanelProps) 
     }
   }
 
+  function deployArgs() {
+    return (constructorAbi?.inputs ?? []).map((input) => parseArgValue(input.type, argValues[input.name] ?? ""));
+  }
+
+  async function handleSimulate() {
+    if (!compiled || !address) return;
+    setError(null);
+    setSim(null);
+    try {
+      const r = await simulateDeploy(getViemPublicClient(network), {
+        account: address as `0x${string}`,
+        abi: compiled.abi as never,
+        bytecode: compiled.bytecode as `0x${string}`,
+        args: deployArgs(),
+        value: isPayableConstructor ? BigInt(payableValue || "0") : undefined,
+        symbol: net.chain.nativeCurrency.symbol,
+      });
+      setSim(r);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn't simulate the deployment");
+    }
+  }
+
   async function handleDeploy() {
     if (!compiled || !address) return;
     setError(null);
     setStage("deploying");
     try {
-      const args = (constructorAbi?.inputs ?? []).map((input) =>
-        parseArgValue(input.type, argValues[input.name] ?? "")
-      );
+      const args = deployArgs();
+
+      // Pre-flight: a constructor that reverts is caught before the wallet prompt. A second click on the same inputs deploys anyway.
+      const key = JSON.stringify([argValues, payableValue, network]);
+      if (warnedKey !== key) {
+        const r = await simulateDeploy(getViemPublicClient(network), {
+          account: address as `0x${string}`,
+          abi: compiled.abi as never,
+          bytecode: compiled.bytecode as `0x${string}`,
+          args,
+          value: isPayableConstructor ? BigInt(payableValue || "0") : undefined,
+          symbol: net.chain.nativeCurrency.symbol,
+        });
+        if (!r.ok) {
+          setWarnedKey(key);
+          setError(`Simulation says this deployment would fail: ${r.error} Click Deploy again to send it anyway.`);
+          setStage("compiled");
+          return;
+        }
+      }
+      setWarnedKey(null);
 
       const walletClient = getViemWalletClient(address, network);
       const hash = await walletClient.deployContract({
@@ -132,7 +168,13 @@ export function DeployPanel({ code, contractName, disabled }: DeployPanelProps) 
       const receipt = await publicClient.waitForTransactionReceipt({ hash });
       if (receipt.contractAddress) {
         setContractAddress(receipt.contractAddress);
-        useInteractStore.getState().setDeployed(receipt.contractAddress, network);
+        let ctorHex = "";
+        try {
+          ctorHex = args.length ? encodeAbiParameters((constructorAbi?.inputs ?? []) as never, args as never).slice(2) : "";
+        } catch {
+          ctorHex = "";
+        }
+        useInteractStore.getState().setDeployed(receipt.contractAddress, network, ctorHex);
       }
       setStage("done");
       setConfirmMainnet(false);
@@ -172,6 +214,7 @@ export function DeployPanel({ code, contractName, disabled }: DeployPanelProps) 
 
   return (
     <div className="max-w-xl space-y-4">
+      <SecurityNotice report={lintReport} onReview={onReviewSecurity} />
       {/* network */}
       <div>
         <div className="text-[10px] uppercase tracking-wide text-[var(--text-tertiary)] mb-1.5">Network</div>
@@ -341,7 +384,17 @@ export function DeployPanel({ code, contractName, disabled }: DeployPanelProps) 
             </label>
           )}
           <button
+            onClick={() => void handleSimulate()}
+            disabled={!canDeploy}
+            data-testid="deploy-simulate"
+            title="Runs the constructor against the chain without sending anything"
+            className="mr-2 inline-flex items-center gap-1.5 text-[11.5px] font-medium px-3 py-1.5 rounded-md border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40 transition-colors"
+          >
+            Simulate
+          </button>
+          <button
             onClick={handleDeploy}
+            data-testid="deploy-send"
             disabled={!canDeploy}
             className="flex items-center gap-1.5 text-[11.5px] font-medium px-3 py-1.5 rounded-md bg-[var(--accent-link)] text-white hover:opacity-90 disabled:opacity-40 transition-colors"
           >
@@ -359,8 +412,14 @@ export function DeployPanel({ code, contractName, disabled }: DeployPanelProps) 
         </div>
       )}
 
+      {sim && (
+        <p className={`text-[11.5px] whitespace-pre-wrap ${sim.ok ? "text-[var(--accent-signal)]" : "text-[var(--accent-critical)]"}`} data-testid="deploy-sim-result">
+          {sim.ok ? `Simulation succeeded. Nothing was sent. Estimated gas ${sim.gas?.toString()}${sim.feeText ? ` (${sim.feeText})` : ""}.` : `Simulation says this would fail: ${sim.error}`}
+        </p>
+      )}
+
       {error && (
-        <p className="text-[11.5px] text-[var(--accent-critical)] whitespace-pre-wrap">{error}</p>
+        <p className="text-[11.5px] text-[var(--accent-critical)] whitespace-pre-wrap" data-testid="deploy-error">{error}</p>
       )}
 
       {txHash && (

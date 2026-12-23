@@ -104,6 +104,43 @@ export interface EventDoc {
   label: string | null;
 }
 
+export type MonitorKind = "events" | "control" | "balance" | "program" | "activity";
+
+/** One thing a user wants watched. Checked by the cron route and by "Check now". */
+export interface MonitorDoc {
+  _id: string;
+  owner: string;
+  name: string;
+  family: "evm" | "solana";
+  /** EVM: a chain key from the chain list, or "custom" with rpcUrl and chainId. Solana: devnet | testnet | mainnet. */
+  network: string;
+  rpcUrl?: string;
+  chainId?: number;
+  /** Contract address, program id or wallet. */
+  target: string;
+  kind: MonitorKind;
+  /** events: only these event names (needs abi). balance: threshold in native units (ETH/SOL) and direction. activity: failedOnly. */
+  params: { events?: string[]; abi?: string; threshold?: string; direction?: "below" | "above"; failedOnly?: boolean };
+  webhook: string;
+  enabled: boolean;
+  createdAt: number;
+  /** What was seen last, so only changes raise an alert. */
+  state: { cursor?: string; value?: string; lastRunAt?: number; lastError?: string | null; runs?: number };
+}
+
+export interface AlertDoc {
+  _id: string;
+  owner: string;
+  monitorId: string;
+  monitorName: string;
+  at: number;
+  message: string;
+  link?: string;
+  /** Whether the webhook accepted it. */
+  delivered: boolean;
+  deliveryError?: string;
+}
+
 /**
  * The only database surface the app uses. Every flow query takes the owner, so a user can never reach
  * another user's flow by guessing an id. MongoFlowDb is the real implementation; tests use an in-memory one.
@@ -140,4 +177,16 @@ export interface FlowDb {
   insertEvent(doc: EventDoc): Promise<void>;
   /** Newest first. */
   eventsSince(since: number, limit: number): Promise<EventDoc[]>;
+
+  listMonitors(owner: string): Promise<MonitorDoc[]>;
+  getMonitor(owner: string, id: string): Promise<MonitorDoc | null>;
+  countMonitors(owner: string): Promise<number>;
+  insertMonitor(doc: MonitorDoc): Promise<void>;
+  updateMonitor(owner: string, id: string, patch: Partial<Pick<MonitorDoc, "enabled" | "name" | "webhook" | "state">>): Promise<boolean>;
+  deleteMonitor(owner: string, id: string): Promise<boolean>;
+  /** Every enabled monitor of every user, oldest-checked first (for the scheduled run). */
+  dueMonitors(limit: number): Promise<MonitorDoc[]>;
+  insertAlert(doc: AlertDoc): Promise<void>;
+  /** Newest first. */
+  listAlerts(owner: string, limit: number): Promise<AlertDoc[]>;
 }

@@ -3,6 +3,8 @@
 import { AlertTriangle, CheckCircle2 } from "lucide-react";
 import type { LintReport, Severity } from "@/lib/lint/types";
 import { SEVERITIES } from "@/lib/lint/types";
+import { securityReportMarkdown } from "@/lib/lint/report";
+import { downloadBlob } from "@/lib/export-project";
 
 const COLOR: Record<Severity, string> = {
   high: "var(--accent-critical)",
@@ -36,6 +38,14 @@ export function LintView({ report, subject }: { report: LintReport; subject: str
               </span>
             ))}
             <span className="text-[11px] text-[var(--text-tertiary)]">{report.rulesChecked} rules checked</span>
+            <button
+              type="button"
+              data-testid="lint-download"
+              onClick={() => downloadBlob(new Blob([securityReportMarkdown(report, subject)], { type: "text/markdown" }), "SECURITY-REPORT.md")}
+              className="ml-auto text-[11px] px-2.5 py-1 rounded-full border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            >
+              Download report
+            </button>
           </div>
 
           {total === 0 ? (

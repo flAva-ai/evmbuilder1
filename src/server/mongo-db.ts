@@ -1,5 +1,5 @@
 import { MongoClient, type Collection } from "mongodb";
-import type { BillingUpdate, EventDoc, FlowDb, FlowDoc, NonceDoc, Plan, UsageDoc, UsageRow, UserDoc } from "./flow-db";
+import type { AlertDoc, MonitorDoc, BillingUpdate, EventDoc, FlowDb, FlowDoc, NonceDoc, Plan, UsageDoc, UsageRow, UserDoc } from "./flow-db";
 import { NONCE_TTL_SECONDS, memoryDbEnabled } from "./config";
 import { MemoryFlowDb } from "./memory-db";
 import { HttpError } from "./flows-service";
@@ -44,7 +44,7 @@ export function getDb(): Promise<FlowDb> {
       .connect()
       .then(async () => {
         const d = client.db(process.env.MONGODB_DB || "avalanche_flow_builder");
-        const db = new MongoFlowDb(d.collection<FlowDoc>("flows"), d.collection<NonceDoc>("authNonces"), d.collection<UserDoc>("users"), d.collection<UsageDoc>("usage"), d.collection<EventDoc>("events"));
+        const db = new MongoFlowDb(d.collection<FlowDoc>("flows"), d.collection<NonceDoc>("authNonces"), d.collection<UserDoc>("users"), d.collection<UsageDoc>("usage"), d.collection<EventDoc>("events"), d.collection<MonitorDoc>("monitors"), d.collection<AlertDoc>("alerts"));
         await db.ensureIndexes();
         return db;
       })
@@ -65,6 +65,8 @@ export class MongoFlowDb implements FlowDb {
     private users: Collection<UserDoc>,
     private usage: Collection<UsageDoc>,
     private events: Collection<EventDoc>,
+    private monitors: Collection<MonitorDoc>,
+    private alerts: Collection<AlertDoc>,
   ) {}
 
   async ensureIndexes() {
@@ -77,6 +79,9 @@ export class MongoFlowDb implements FlowDb {
     await this.usage.createIndex({ at: -1 });
     await this.events.createIndex({ at: -1 });
     await this.events.createIndex({ kind: 1, at: -1 });
+    await this.monitors.createIndex({ owner: 1, createdAt: -1 });
+    await this.monitors.createIndex({ enabled: 1, "state.lastRunAt": 1 });
+    await this.alerts.createIndex({ owner: 1, at: -1 });
   }
 
   async listFlows(owner: string) {
@@ -207,5 +212,35 @@ export class MongoFlowDb implements FlowDb {
 
   eventsSince(since: number, limit: number) {
     return this.events.find({ at: { $gte: since } }).sort({ at: -1 }).limit(limit).toArray();
+  }
+
+  listMonitors(owner: string) {
+    return this.monitors.find({ owner }).sort({ createdAt: -1 }).limit(200).toArray();
+  }
+  getMonitor(owner: string, id: string) {
+    return this.monitors.findOne({ _id: id, owner });
+  }
+  countMonitors(owner: string) {
+    return this.monitors.countDocuments({ owner });
+  }
+  async insertMonitor(doc: MonitorDoc) {
+    await this.monitors.insertOne(doc);
+  }
+  async updateMonitor(owner: string, id: string, patch: Partial<MonitorDoc>) {
+    const res = await this.monitors.updateOne({ _id: id, owner }, { $set: patch });
+    return res.matchedCount > 0;
+  }
+  async deleteMonitor(owner: string, id: string) {
+    const res = await this.monitors.deleteOne({ _id: id, owner });
+    return res.deletedCount > 0;
+  }
+  dueMonitors(limit: number) {
+    return this.monitors.find({ enabled: true }).sort({ "state.lastRunAt": 1 }).limit(limit).toArray();
+  }
+  async insertAlert(doc: AlertDoc) {
+    await this.alerts.insertOne(doc);
+  }
+  listAlerts(owner: string, limit: number) {
+    return this.alerts.find({ owner }).sort({ at: -1 }).limit(limit).toArray();
   }
 }

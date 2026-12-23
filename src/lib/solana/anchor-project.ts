@@ -1,7 +1,9 @@
+import { lintAnchor } from "@/lib/lint/anchor-lint";
+import { securityReportMarkdown } from "@/lib/lint/report";
 import JSZip from "jszip";
 import { ANCHOR_VERSION, type AnchorResult } from "./anchor-compiler";
-import { toCamel, toPascal } from "./names";
 import { generateClient } from "./client-gen";
+import { generateSolanaTests } from "./testgen";
 
 export interface ProjectFile {
   path: string;
@@ -122,25 +124,7 @@ test = "yarn run ts-mocha -p ./tsconfig.json -t 1000000 tests/**/*.ts"
           2
         ) + "\n",
     },
-    {
-      path: `tests/${name}.ts`,
-      language: "ts",
-      content: `import * as anchor from "@coral-xyz/anchor";
-import { Program } from "@coral-xyz/anchor";
-import { expect } from "chai";
-import { ${toPascal(name)} } from "../target/types/${name}";
-
-describe("${name}", () => {
-  anchor.setProvider(anchor.AnchorProvider.env());
-  const program = anchor.workspace.${toCamel(name)} as Program<${toPascal(name)}>;
-
-  it("exposes the instructions from the diagram", () => {
-    const names = program.idl.instructions.map((i) => i.name);
-    expect(names).to.have.members([${(r.idl?.instructions ?? []).map((i) => `"${i.name}"`).join(", ")}]);
-  });
-});
-`,
-    },
+    ...(r.idl ? generateSolanaTests(r.idl, name).files.map((f) => ({ path: f.path, content: f.content, language: "ts" as const })) : []),
     {
       path: ".gitignore",
       language: "text",
@@ -163,6 +147,7 @@ anchor deploy --provider.cluster devnet
 \`target/idl/${name}.json\` here is the IDL Flava predicted; \`anchor build\` regenerates it and the two should match.
 `,
     },
+    { path: "SECURITY-REPORT.md", content: securityReportMarkdown(lintAnchor(r.rust), name), language: "text" },
   ];
   return files;
 }

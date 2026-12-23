@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { ReactFlowProvider } from "reactflow";
-import { FileCode2, Rocket, Search, Wallet, Workflow } from "lucide-react";
+import { FileCode2, Rocket, Search, Wallet, Workflow, Wrench } from "lucide-react";
 import { NodePalette } from "@/components/panels/NodePalette";
 import { TopBar } from "@/components/panels/TopBar";
 import { FlowCanvas } from "@/components/flow/FlowCanvas";
@@ -10,6 +10,7 @@ import { SolanaCodeView } from "./SolanaCodeView";
 import { SolanaImportDialog } from "./SolanaImportDialog";
 import { SolanaDeployPanel } from "./SolanaDeployPanel";
 import { SolanaInspect } from "./SolanaInspect";
+import { SolanaTools } from "./SolanaTools";
 import { SolanaWalletTools } from "@/components/auth/AuthGate";
 import { SolanaCompileContext } from "@/components/nodes/solana-context";
 import { useFlowStore } from "@/lib/flow-store";
@@ -17,7 +18,7 @@ import { compileToAnchor } from "@/lib/solana/anchor-compiler";
 import { SOLANA_TEMPLATES } from "@/lib/solana/templates";
 import { Cpu } from "lucide-react";
 
-type View = "canvas" | "code" | "deploy" | "inspect" | "wallet";
+type View = "canvas" | "code" | "deploy" | "inspect" | "tools" | "wallet";
 
 function EmptyState() {
   const load = useFlowStore((s) => s.loadSolanaTemplate);
@@ -92,6 +93,7 @@ export function SolanaWorkspace() {
               {tab("code", "Code", <FileCode2 size={12} />, hasIssue)}
               {tab("deploy", "Deploy", <Rocket size={12} />)}
               {tab("inspect", "Inspect", <Search size={12} />)}
+              {tab("tools", "Tools", <Wrench size={12} />)}
               {tab("wallet", "Wallet & costs", <Wallet size={12} />)}
             </div>
             <div className="relative flex-1 min-h-0">
@@ -104,6 +106,7 @@ export function SolanaWorkspace() {
               {view === "code" && <SolanaCodeView result={result} />}
               {view === "deploy" && <SolanaDeployPanel result={result} programNodeId={programNodeId} />}
               {view === "inspect" && <SolanaInspect result={result} />}
+              {view === "tools" && <SolanaTools result={result} />}
               {view === "wallet" && (
                 <div className="h-full overflow-y-auto thin-scroll">
                   <SolanaWalletTools />

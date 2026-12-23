@@ -333,6 +333,79 @@ With MongoDB configured, the app records page views and deployments in an `event
 - **Deployments** are reported by the browser after a confirmed deploy (or a failure that wasn't a wallet rejection) for both EVM and Solana, so treat them as analytics, not proof. The collection endpoint `POST /api/analytics/event` is public, same-site only, rate limited per IP and validates every field; it always answers 204.
 - Without MongoDB nothing is stored. Days are UTC. A very busy range reads at most the newest 200,000 events and says so on the page.
 
+## Developer tools (Tools tab)
+
+Both builders have a **Tools** tab (EVM: in the Code panel; Solana: next to Inspect).
+
+**EVM**
+- **Tests**: Hardhat (TypeScript) and Foundry tests generated from the compiled ABI and the source (deploy, reads, Ownable, Pausable, ERC-20/721 behaviour, access-control reverts, events). Calls use sample arguments and skip with a printed reason if the contract refuses them. The project zip includes them.
+- **Gas and size**: deployed and init-code size against the 24,576 / 49,152 byte limits, per-function gas estimates, tips.
+- **Verify**: publishes source to an explorer. Etherscan family (one key, chain id sent to the v2 API), Snowtrace (no key) or any Etherscan-style API. The standard-json input is rebuilt on the server with the same settings as deploys (verified to give identical bytecode). The key is used for one request and never stored. Custom API addresses must be public https (checked server-side). Metered as `explorer_verify`; status polling is not metered. Env overrides for testing: `AFB_ETHERSCAN_API`, `AFB_SNOWTRACE_API`, `AFB_SNOWTRACE_TESTNET_API`.
+- **Upgrade**: readiness check (constructors, immutables, initial values, selfdestruct, delegatecall, non-upgradeable OpenZeppelin imports), deploy a UUPS or Transparent proxy for a deployed implementation, read a proxy (type, implementation, admin, owner), upgrade, transfer ownership. `@openzeppelin/contracts-upgradeable` is installed so upgradeable code compiles and imports.
+- **Token launcher**: ERC-20 with mintable / burnable / pausable / permit / cap options; puts the code on the canvas.
+- **dApp front end**: a Next.js app (viem) listing every function; **GitHub**: one-commit push (see below).
+
+**Solana**
+- **Tests**: an Anchor TypeScript suite generated from the IDL (instructions in order, derived accounts left to Anchor, extra signers funded). It type-checks against the real Anchor types, but needs `anchor test` to run, which can't run in this build environment: expect to adjust sample values.
+- **Size and cost**: choose `target/deploy/<name>.so` to see program-data rent, peak balance needed, fees, headroom; rent per account type from the IDL.
+- **Authority**: read who can upgrade a program; transfer the upgrade authority (e.g. to a Squads vault), make it immutable, or close it. Typed confirmation for each.
+- **Token launcher**: SPL mint + token account + supply + Metaplex metadata, with optional revoking of mint/freeze authority.
+- **dApp front end** (Next.js + Anchor, generic over the IDL) and **GitHub**.
+
+**GitHub export** pushes the project (and optional `frontend/`, CI workflows) as a single commit straight from the browser to api.github.com with the person's own token; the token never reaches Flava's servers. Classic tokens need `repo` (+ `workflow` for CI).
+
+Not verified against live services: Etherscan/Snowtrace, GitHub, Metaplex on a real cluster, `anchor test`, Foundry (compile-checked only). Each is covered by local mocks in the test scripts.
+
+### Security scan
+
+The Lint tab (EVM) and Lint view (Solana) are a free, in-browser, rule-based security scan. Besides the basics it
+checks unchecked ERC-20 return values, strict balance comparisons, `msg.value` in loops, signatures with no replay
+protection, ether sent to caller-supplied addresses, shadowed variables, unprotected upgradeable implementations,
+uncapped owner minting, and for Anchor: token accounts with no mint/owner check, the same account type passed
+twice, and caller-supplied bumps. **Download report** saves `SECURITY-REPORT.md`; the same file is included in
+every exported project and GitHub push. The Deploy tab warns when a high-severity finding exists (it never blocks).
+It is a first pass, not an audit.
+
+### Simulation before signing
+
+Nothing risky reaches your wallet unchecked. **EVM:** deploys run the constructor against the chain first
+(`estimateGas`) and Interact writes run `simulateContract`; if it would revert, the revert reason is shown and
+nothing is sent unless you click again. The **Simulate** buttons show gas and a fee estimate without sending.
+**Solana:** every transaction (program deploy, token launch, authority changes) is run through
+`simulateTransaction` first; a failing one is stopped with a plain-English reason, and the token and authority
+tools have **Simulate** buttons showing compute units, base fee and program logs. If an RPC can't simulate, the
+check is skipped quietly. A simulation reflects the chain state right now and can differ from the real result.
+
+### Multi-chain deploy and Safe handoff
+
+**Multi-chain** (EVM Tools tab) deploys one contract to several chains at the **same address** through the standard
+CREATE2 factory (`0x4e59…956C`). The address depends only on the salt, the code and the constructor arguments, so it is
+shown before you deploy. Flava checks each chain first: a chain without the factory is skipped, a chain where the
+address already has code is left alone, and a constructor that would revert is caught by a simulation before any
+signing. Because the factory creates the contract, `msg.sender` in the constructor is the factory, so Flava warns when
+a constructor assigns ownership to `msg.sender`; pass the owner as an argument instead.
+
+**Safe handoff** moves a contract under a Safe multisig. It confirms the address really is a Safe on the selected
+network (reads owners and threshold, warns on a 1-signature Safe), then either sends `transferOwnership` from the
+owner's wallet or downloads a JSON file for the Safe app's Transaction Builder (also for `acceptOwnership` on
+Ownable2Step contracts). The Safe address differs per chain unless it was created identically.
+
+### Monitoring and alerts
+
+The **Monitor** tab (EVM and Solana Tools) sends a message to a Slack, Discord or custom webhook when something
+changes. EVM: new events (optionally only named ones, with the ABI), an implementation, proxy admin or `owner()`
+change, or the native balance crossing a level. Solana: a program's upgrade authority changing or the program being
+redeployed, a balance crossing a level, or new (optionally only failed) transactions. Each monitor remembers what it
+last saw, so it alerts on changes, not on every check, and a balance alert re-arms once the balance recovers.
+**Send test** checks the webhook first, **Check now** runs one monitor immediately, and the last 50 alerts (with
+delivery status) are listed. Free accounts get 3 monitors, Pro 50 (`MONITOR_LIMITS` in `src/server/plans.ts`).
+Monitoring needs accounts (MongoDB and `AUTH_SECRET`).
+
+The scheduled check is `/api/monitor/run`. Set `CRON_SECRET` (16+ characters) in Vercel. `vercel.json` runs it
+**once a day** because that works on every Vercel plan; for checks every few minutes either change the schedule to
+`*/5 * * * *` (needs a paid Vercel plan) or call the URL from any scheduler such as cron-job.org with the header
+`Authorization: Bearer <CRON_SECRET>`. Webhook and custom RPC addresses must be public https addresses.
+
 ## Avalanche L1s
 
 In the Deploy tab, **Add your L1** takes a name, RPC URL, chain ID, gas-token symbol and an optional explorer URL. Details are validated (https RPC, or http for localhost; no credentials in the URL; chain IDs of the built-in networks are refused), kept in this browser, and the L1 appears next to Fuji and Mainnet. **Test RPC** checks the endpoint answers with the chain ID you typed (some RPCs block browsers, in which case the wallet can still use it).
@@ -340,6 +413,8 @@ In the Deploy tab, **Add your L1** takes a name, RPC URL, chain ID, gas-token sy
 Selecting the L1 uses the same flow as the other networks: the wallet is asked to switch, or to add the chain if it doesn't know it, and the deploy runs from your wallet. L1s are treated as real funds by default (untick the box for a test L1), which requires the confirmation checkbox before deploying. If the L1 has no explorer URL the result shows the transaction hash and address as plain text. The generated deploy script includes the Hardhat network entry to add for your L1.
 
 ## API routes
+
+Also: `POST /api/verify-contract` (metered, explorer submit) and `POST /api/verify-contract/status` (poll).
 
 - `POST /api/assistant` — `{ messages, graph }` → `{ reply, ops }`. The
   only route that can add/change canvas nodes, and only because the user

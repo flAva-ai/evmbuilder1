@@ -1,5 +1,7 @@
 "use client";
 
+import { SecurityNotice } from "@/components/lint/SecurityNotice";
+import { lintAnchor } from "@/lib/lint/anchor-lint";
 import { trackDeploy } from "@/lib/analytics";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Check, ExternalLink, KeyRound, Loader2, Rocket, Upload, Wallet as WalletIcon } from "lucide-react";
@@ -61,6 +63,7 @@ export function SolanaDeployPanel({ result, programNodeId }: { result: AnchorRes
   const kpInput = useRef<HTMLInputElement>(null);
 
   const programId = result.programId;
+  const lintReport = useMemo(() => (result.idl ? lintAnchor(result.rust) : null), [result]);
   const len = so?.bytes.length ?? 0;
   const maxLen = grow ? len * 2 : len;
   const compileOk = !!result.idl && result.errors.length === 0;
@@ -258,6 +261,7 @@ export function SolanaDeployPanel({ result, programNodeId }: { result: AnchorRes
   return (
     <div className="h-full overflow-y-auto thin-scroll" data-testid="solana-deploy">
       <div className="max-w-3xl mx-auto p-4 sm:p-6 space-y-4">
+        <SecurityNotice report={lintReport} />
         <header>
           <h2 className="text-[16px] font-semibold text-[var(--text-primary)]">Deploy to Solana</h2>
           <p className="text-[12.5px] text-[var(--text-secondary)] mt-1 leading-snug">

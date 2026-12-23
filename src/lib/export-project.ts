@@ -1,5 +1,9 @@
+import { lintSolidity } from "@/lib/lint/solidity-lint";
+import { securityReportMarkdown } from "@/lib/lint/report";
 import JSZip from "jszip";
 import { buildDeployScript, NETWORK_CONFIG } from "@/lib/deploy-script";
+import { foundryConfigFiles, generateEvmTests, type AbiEntry } from "@/lib/evm/testgen";
+import { SOLC_VERSION } from "@/lib/solc-version";
 
 function extractConstructorParams(code: string): string {
   const match = code.match(/constructor\s*\(([^)]*)\)/);
@@ -55,7 +59,7 @@ export default config;
 `;
 }
 
-function packageJson(name: string) {
+function packageJson(name: string, withTests: boolean, upgradeable = false) {
   return JSON.stringify(
     {
       name,
@@ -63,6 +67,7 @@ function packageJson(name: string) {
       private: true,
       scripts: {
         compile: "hardhat compile",
+        ...(withTests ? { test: "hardhat test", "test:foundry": "forge test" } : {}),
         "deploy:fuji": "hardhat run scripts/deploy.ts --network fuji",
         "deploy:mainnet": "hardhat run scripts/deploy.ts --network avalanche",
       },
@@ -74,6 +79,7 @@ function packageJson(name: string) {
       },
       dependencies: {
         "@openzeppelin/contracts": "^5.0.0",
+        ...(upgradeable ? { "@openzeppelin/contracts-upgradeable": "^5.0.0" } : {}),
       },
     },
     null,
@@ -149,13 +155,19 @@ export interface ExportProjectInput {
   code: string;
   contractName: string;
   constructorArgs?: string;
+  /** The compiled ABI. With it the project also gets Hardhat and Foundry tests. */
+  abi?: AbiEntry[];
+  /** More files from other tools (front end, CI, scripts), as path -> content. */
+  extraFiles?: { path: string; content: string }[];
 }
 
-export async function exportProjectZip({
-  code,
-  contractName,
-  constructorArgs,
-}: ExportProjectInput): Promise<Blob> {
+export interface ProjectFileOut {
+  path: string;
+  content: string;
+}
+
+/** Every file of the exported Hardhat project, so the same list can be zipped, previewed or pushed to GitHub. */
+export function evmProjectFiles({ code, contractName, constructorArgs, abi, extraFiles }: ExportProjectInput): ProjectFileOut[] {
   const name = contractName?.trim() || "MyContract";
   const version = extractSolidityVersion(code);
   const { deployScript } = buildDeployScript({
@@ -164,21 +176,56 @@ export async function exportProjectZip({
     constructorArgs,
   });
 
-  const zip = new JSZip();
-  zip.file(`contracts/${name}.sol`, code);
-  zip.file("scripts/deploy.ts", deployScript);
-  zip.file("hardhat.config.ts", hardhatConfig(version));
-  zip.file("package.json", packageJson(toPackageName(name)));
-  zip.file(".env.example", envExample());
-  zip.file(".gitignore", gitignore());
+  const files: ProjectFileOut[] = [
+    { path: `contracts/${name}.sol`, content: code },
+    { path: "scripts/deploy.ts", content: deployScript },
+    { path: "hardhat.config.ts", content: hardhatConfig(version) },
+    { path: "package.json", content: packageJson(toPackageName(name), !!abi, code.includes("@openzeppelin/contracts-upgradeable")) },
+    {
+      path: "tsconfig.json",
+      content: JSON.stringify({ compilerOptions: { target: "es2020", module: "commonjs", moduleResolution: "node", esModuleInterop: true, forceConsistentCasingInFileNames: true, strict: true, skipLibCheck: true, resolveJsonModule: true } }, null, 2) + "\n",
+    },
+    { path: ".env.example", content: envExample() },
+    { path: ".gitignore", content: gitignore() + (abi ? "out\nlib\n" : "") },
+  ];
+  if (abi) {
+    const t = generateEvmTests({ abi, contractName: name, source: code });
+    files.push(...t.files, ...foundryConfigFiles(SOLC_VERSION));
+  }
 
   const constructorParams = extractConstructorParams(code);
   const constructorNote =
     constructorParams && !constructorArgs?.trim()
       ? `\n**This contract's constructor takes arguments** (\`${constructorParams}\`) — open \`scripts/deploy.ts\` and fill them into the \`.deploy(...)\` call before running it, or the deploy will fail.\n`
       : "";
-  zip.file("README.md", readme(name, constructorNote));
+  files.push({ path: "README.md", content: readme(name, constructorNote) + (abi ? testsReadme() : "") });
+  files.push({ path: "SECURITY-REPORT.md", content: securityReportMarkdown(lintSolidity(code), name) });
+  for (const f of extraFiles ?? []) {
+    const i = files.findIndex((x) => x.path === f.path);
+    if (i >= 0) files[i] = f;
+    else files.push(f);
+  }
+  return files;
+}
 
+function testsReadme() {
+  return `
+## Tests
+
+Starter tests were generated from the contract. Calls use sample arguments; if the contract refuses them
+the test is skipped (with the reason printed) rather than failed, so edit those arguments to cover that function.
+
+\`\`\`bash
+npx hardhat test                     # Hardhat (TypeScript)
+forge install foundry-rs/forge-std   # once, for Foundry
+forge test                           # Foundry (Solidity)
+\`\`\`
+`;
+}
+
+export async function exportProjectZip(input: ExportProjectInput): Promise<Blob> {
+  const zip = new JSZip();
+  for (const f of evmProjectFiles(input)) zip.file(f.path, f.content);
   return zip.generateAsync({ type: "blob" });
 }
 
