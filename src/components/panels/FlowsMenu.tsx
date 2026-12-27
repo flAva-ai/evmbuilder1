@@ -6,6 +6,7 @@ import { useFlowStore } from "@/lib/flow-store";
 import { useSavedFlowsStore } from "@/lib/saved-flows-store";
 import { useAuthStore, familyOf, displayAddress } from "@/lib/auth-store";
 import { UsageMeter } from "@/components/auth/UsageMeter";
+import { fetchTeams, shareCurrentFlow, type TeamSummary } from "@/lib/teams";
 
 function timeAgo(ts: number) {
   const s = Math.max(0, Math.round((Date.now() - ts) / 1000));
@@ -23,6 +24,8 @@ export function FlowsMenu() {
   const [renameDraft, setRenameDraft] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [shareTeams, setShareTeams] = useState<TeamSummary[] | null>(null);
+  const [shareMsg, setShareMsg] = useState("");
 
   const nodeCount = useFlowStore((s) => s.nodes.length);
   const flows = useSavedFlowsStore((s) => s.flows);
@@ -140,6 +143,32 @@ export function FlowsMenu() {
                   Save as a new copy
                 </button>
               )}
+              {authConfigured && account && (
+                <button
+                  role="menuitem"
+                  className={btn}
+                  disabled={nodeCount === 0}
+                  data-testid="share-team-open"
+                  onClick={() => {
+                    setShareMsg("");
+                    if (shareTeams) return setShareTeams(null);
+                    void fetchTeams().then((l) => { const ts = l.teams.filter((t) => t.role !== "viewer"); setShareTeams(ts); if (ts.length === 0) setShareMsg("You aren't in a team you can share to. Open Teams to create or join one."); }).catch((e) => setShareMsg(e.message));
+                  }}
+                >
+                  <Upload size={13} className="text-[var(--text-tertiary)] rotate-0" />
+                  Share a copy with a team…
+                </button>
+              )}
+              {shareTeams && shareTeams.length > 0 && (
+                <div className="px-3.5 pb-1.5 flex flex-wrap gap-1.5" data-testid="share-team-list">
+                  {shareTeams.map((t) => (
+                    <button key={t.id} className="text-[11px] px-2 py-1 rounded-md border border-[var(--border-hairline)] hover:bg-[var(--bg-raised)]" data-testid={`share-team-${t.name}`} onClick={() => void shareCurrentFlow(t.id).then(() => { setShareMsg(`Shared with ${t.name}.`); setShareTeams(null); }).catch((e) => setShareMsg(e.message))}>
+                      {t.name}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {shareMsg && <p className="px-3.5 pb-1.5 text-[11px] text-[var(--text-secondary)]" role="status" data-testid="share-team-msg">{shareMsg}</p>}
               <button role="menuitem" className={btn} onClick={handleNew}>
                 <FilePlus2 size={13} className="text-[var(--text-tertiary)]" />
                 New empty flow
@@ -159,6 +188,12 @@ export function FlowsMenu() {
                 </div>
                 {authError && <p role="alert" className="mt-1.5 text-[11px] text-[var(--danger-text)]">{authError}</p>}
                 <UsageMeter />
+                <a href="/dashboard" className="mt-2 mr-3 inline-block text-[11px] text-[var(--accent-signal)] hover:underline" data-testid="dashboard-link">
+                  Your deployments
+                </a>
+                <a href="/teams" className="mt-2 mr-3 inline-block text-[11px] text-[var(--accent-signal)] hover:underline" data-testid="teams-link">
+                  Teams
+                </a>
                 {isAdmin && (
                   <a href="/admin" className="mt-2 inline-block text-[11px] text-[var(--accent-signal)] hover:underline">
                     Admin: usage and plans

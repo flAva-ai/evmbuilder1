@@ -1,4 +1,4 @@
-import type { BillingUpdate, EventDoc, FlowDb, FlowDoc, NonceDoc, Plan, UsageDoc, UsageRow, UserDoc, MonitorDoc, AlertDoc } from "./flow-db";
+import type { BillingUpdate, EventDoc, FlowDb, FlowDoc, NonceDoc, Plan, UsageDoc, UsageRow, UserDoc, MonitorDoc, AlertDoc, DeploymentDoc, TeamDoc, TeamMemberDoc, TeamInviteDoc, TeamItemDoc, TeamItemSummary } from "./flow-db";
 
 /** In-memory stand-in for MongoDB. Used by tests and by `AFB_DEV_MEMORY_DB=1` for local development only. */
 export class MemoryFlowDb implements FlowDb {
@@ -8,7 +8,12 @@ export class MemoryFlowDb implements FlowDb {
   usage: UsageDoc[] = [];
   events: EventDoc[] = [];
   monitors = new Map<string, MonitorDoc>();
+  deployments = new Map<string, DeploymentDoc>();
   alerts: AlertDoc[] = [];
+  teams = new Map<string, TeamDoc>();
+  teamMembers = new Map<string, TeamMemberDoc>();
+  teamInvites = new Map<string, TeamInviteDoc>();
+  teamItems = new Map<string, TeamItemDoc>();
 
   async listFlows(owner: string) {
     return [...this.flows.values()]
@@ -138,6 +143,30 @@ export class MemoryFlowDb implements FlowDb {
     return out;
   }
 
+  async listDeployments(owner: string) {
+    return [...this.deployments.values()].filter((d) => d.owner === owner).sort((a, b) => b.createdAt - a.createdAt).map((d) => structuredClone(d));
+  }
+  async countDeployments(owner: string) {
+    return [...this.deployments.values()].filter((d) => d.owner === owner).length;
+  }
+  async insertDeployment(doc: DeploymentDoc) {
+    const same = [...this.deployments.values()].find((d) => d.owner === doc.owner && d.family === doc.family && d.network === doc.network && d.chainId === doc.chainId && d.address.toLowerCase() === doc.address.toLowerCase());
+    if (same) return structuredClone(same);
+    this.deployments.set(doc._id, structuredClone(doc));
+    return structuredClone(doc);
+  }
+  async updateDeployment(owner: string, id: string, patch: Partial<DeploymentDoc>) {
+    const d = this.deployments.get(id);
+    if (!d || d.owner !== owner) return false;
+    Object.assign(d, patch);
+    return true;
+  }
+  async deleteDeployment(owner: string, id: string) {
+    const d = this.deployments.get(id);
+    if (!d || d.owner !== owner) return false;
+    this.deployments.delete(id);
+    return true;
+  }
   async listMonitors(owner: string) {
     return [...this.monitors.values()].filter((m) => m.owner === owner).sort((a, b) => b.createdAt - a.createdAt).map((m) => structuredClone(m));
   }
@@ -174,5 +203,77 @@ export class MemoryFlowDb implements FlowDb {
     const out: AlertDoc[] = [];
     for (let i = this.alerts.length - 1; i >= 0 && out.length < limit; i--) if (this.alerts[i].owner === owner) out.push(structuredClone(this.alerts[i]));
     return out;
+  }
+
+  async insertTeam(team: TeamDoc, admin: TeamMemberDoc) {
+    this.teams.set(team._id, structuredClone(team));
+    this.teamMembers.set(admin._id, structuredClone(admin));
+  }
+  async getTeam(id: string) {
+    const t = this.teams.get(id);
+    return t ? structuredClone(t) : null;
+  }
+  async deleteTeam(id: string) {
+    this.teams.delete(id);
+    for (const [k, m] of this.teamMembers) if (m.teamId === id) this.teamMembers.delete(k);
+    for (const [k, v] of this.teamInvites) if (v.teamId === id) this.teamInvites.delete(k);
+    for (const [k, v] of this.teamItems) if (v.teamId === id) this.teamItems.delete(k);
+  }
+  async listMemberships(member: string) {
+    const out: { team: TeamDoc; role: TeamMemberDoc["role"] }[] = [];
+    for (const m of this.teamMembers.values()) {
+      const t = m.member === member ? this.teams.get(m.teamId) : undefined;
+      if (t) out.push({ team: structuredClone(t), role: m.role });
+    }
+    return out.sort((a, b) => b.team.createdAt - a.team.createdAt);
+  }
+  async countTeamsCreatedBy(member: string) {
+    return [...this.teams.values()].filter((t) => t.createdBy === member).length;
+  }
+  async listMembers(teamId: string) {
+    return [...this.teamMembers.values()].filter((m) => m.teamId === teamId).sort((a, b) => a.addedAt - b.addedAt).map((m) => structuredClone(m));
+  }
+  async getMembership(teamId: string, member: string) {
+    const m = this.teamMembers.get(`${teamId}|${member}`);
+    return m ? structuredClone(m) : null;
+  }
+  async putMember(doc: TeamMemberDoc) {
+    this.teamMembers.set(doc._id, structuredClone(doc));
+  }
+  async removeMember(teamId: string, member: string) {
+    return this.teamMembers.delete(`${teamId}|${member}`);
+  }
+  async insertInvite(doc: TeamInviteDoc) {
+    this.teamInvites.set(doc._id, structuredClone(doc));
+  }
+  async takeInvite(code: string, now: number) {
+    const v = this.teamInvites.get(code);
+    if (!v) return null;
+    this.teamInvites.delete(code);
+    return v.expiresAt > now ? structuredClone(v) : null;
+  }
+  async listInvites(teamId: string, now: number) {
+    return [...this.teamInvites.values()].filter((v) => v.teamId === teamId && v.expiresAt > now).sort((a, b) => b.createdAt - a.createdAt).map((v) => structuredClone(v));
+  }
+  async deleteInvite(teamId: string, code: string) {
+    const v = this.teamInvites.get(code);
+    return !!v && v.teamId === teamId && this.teamInvites.delete(code);
+  }
+  async insertItem(doc: TeamItemDoc) {
+    this.teamItems.set(doc._id, structuredClone(doc));
+  }
+  async listItems(teamId: string) {
+    return [...this.teamItems.values()].filter((i) => i.teamId === teamId).sort((a, b) => b.createdAt - a.createdAt).map(({ payload: _p, ...rest }): TeamItemSummary => { void _p; return structuredClone(rest); });
+  }
+  async getItem(teamId: string, id: string) {
+    const i = this.teamItems.get(id);
+    return i && i.teamId === teamId ? structuredClone(i) : null;
+  }
+  async countItems(teamId: string) {
+    return [...this.teamItems.values()].filter((i) => i.teamId === teamId).length;
+  }
+  async deleteItem(teamId: string, id: string) {
+    const i = this.teamItems.get(id);
+    return !!i && i.teamId === teamId && this.teamItems.delete(id);
   }
 }

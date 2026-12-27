@@ -9,6 +9,7 @@ import type {
   StructNodeData,
   VariableNodeData,
 } from "@/types/flow";
+import { EXTRA_TEMPLATES } from "./templates-extra";
 import { isSolType } from "@/lib/solana/defaults";
 import { solanaLayout, solEstimateHeight } from "@/lib/solana/layout";
 
@@ -1437,7 +1438,7 @@ function buildRealEstateRWA() {
   return { nodes, edges };
 }
 
-export const TEMPLATES: Template[] = [
+export const BUILTIN_TEMPLATES: Template[] = [
   { key: "staking-token",    title: "Staking Token",          description: "ERC20 token where holders lock tokens for 30 days to stake",                     build: buildStakingToken },
   { key: "erc20-token",      title: "ERC20 Token",            description: "Simple mintable & burnable token, owner-controlled minting",                     build: buildErc20Token },
   { key: "nft-collection",   title: "NFT Collection",         description: "ERC721 collection with sequential owner-only minting",                           build: buildNftCollection },
@@ -1456,6 +1457,9 @@ export const TEMPLATES: Template[] = [
   { key: "access-control",   title: "Role-Based Access",      description: "Grant and revoke arbitrary roles per address — lightweight RBAC from scratch",   build: buildAccessControl },
   { key: "real-estate-rwa",  title: "Real Estate RWA",        description: "Fractional property token — whitelisted investors, freeze/seize, pause, legal doc URI", build: buildRealEstateRWA },
 ];
+
+/** The hand-built templates first, then the ones generated from Solidity sources (scripts/template-sources.ts). */
+export const TEMPLATES: Template[] = [...BUILTIN_TEMPLATES, ...EXTRA_TEMPLATES];
 
 /* ------------------------------------------------------------------ */
 /* Auto-layout                                                         */

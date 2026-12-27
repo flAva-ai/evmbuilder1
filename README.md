@@ -415,6 +415,75 @@ only and is never stored or logged. Only public `NEXT_PUBLIC_*` settings (contra
 added to the build, and build errors are shown with the last log lines. Counted as `vercel_deploy` (free 10 / pro 300 a
 month). For tests, `AFB_VERCEL_API` points the server at a mock (ignored in production).
 
+## NFT, vesting and airdrop launchers
+
+Tools tab "NFT, vesting, airdrop" (works even when the canvas is empty or has errors):
+
+- **NFT collection**: ERC-721 with paid public mint, supply cap, per-wallet limit, sale toggle, ERC-2981 royalties, base URI, optional burnable and enumerable.
+- **Vesting wallet**: OpenZeppelin VestingWallet with optional cliff. The page converts a start date and months into the constructor arguments. Fund the wallet after deploying (its constructor is not payable).
+- **Merkle airdrop**: paste a CSV of `address,amount`, get the root, per-wallet proofs (JSON download) and a claim contract with a deadline and a sweep after it.
+
+Each generator can put its contract on the canvas, ready to compile, simulate and deploy. Generated contracts are starting points: review them (the Lint tab) before mainnet.
+
+## Fuzz and invariant tests
+
+The Tests tab also generates Foundry fuzz and invariant tests (`test/<Name>.fuzz.t.sol`, `test/<Name>.invariant.t.sol`) and includes them in the project zip.
+
+- **Fuzz**: every function is called with random arguments and callers. A Solidity panic (failed assert, division by zero, bad array index) fails the test; ordinary reverts do not. Owner-only functions must reject strangers. ERC-20s also get transfer, allowance and "cannot overspend" properties.
+- **Invariants**: a handler calls every state-changing function at random from several accounts. It fails if any call panics, if tracked balances exceed total supply, or (for tokens with no mint/burn) if supply changes.
+- Overflow and underflow revert safely in Solidity 0.8, so they are ignored; set `STRICT_ARITHMETIC = true` in the files to fail on them too.
+- Run: `forge install foundry-rs/forge-std`, then `forge test` (`--fuzz-runs 5000` to search harder). A failure prints the exact arguments that broke it.
+
+## Documentation generator
+
+Tools tab "Docs": a Markdown reference (`docs/<Name>.md`, also in the project zip) with constructor, functions, public variables, events, errors, who can call what, and inherited functions (after a compile). A second file is your source with NatSpec added where it is missing (undescribable names get a TODO). Your own NatSpec is kept and used.
+
+## Multisend
+
+Tools → **Multisend**. Send ETH/AVAX or an ERC-20 to many addresses from a CSV (`address,amount`) in batches. The
+contract is stateless (no owner, exact `msg.value`, total checked before any send, `SendFailed(index, to)` if a
+recipient refuses). It is deployed once per chain from the page and remembered in this browser. Every batch is
+simulated before the wallet is asked; ERC-20 sends need an approval first. Balance shortfalls block the send.
+
+## Storage layout diff
+
+Tools → **Storage layout**. Save the deployed version as a baseline, paste the new one, and get a verdict from
+solc's `storageLayout`: appended variables and use of `__gap` are fine; inserting, moving, removing or retyping a
+variable, changing a struct, array length, mapping key or inheritance order is a **problem**; renames are warnings.
+
+## More starter templates
+
+27 EVM templates (10 new: payment splitter, crowdfunding, subscription, token faucet, soulbound badge, English
+auction, timelock queue, tip jar, ERC-4626 vault, governance token) and 7 Solana ones (3 new: guestbook, crowdfund,
+tip jar). They are generated: edit `scripts/template-sources.ts` / `scripts/sol-template-sources.ts`, then
+`npm run gen:templates`, which imports each source with the real importers and rewrites `templates-extra.ts`.
+
+## Deployment dashboard
+
+`/dashboard` (link in the Flows menu). Contracts and programs deployed while signed in are added automatically (or
+add one by hand). Each card reads the network live from the browser: balance, `owner()`, ERC-20 name/symbol/supply,
+EIP-1967 proxy target, Solana upgrade authority and size, and how many monitors watch it. Limits: 25 (free) / 500
+(Pro) per account. Custom networks need a public https RPC address.
+
+## Team workspaces
+
+`/teams` (link in the Flows menu). **Creating** a team is Pro (up to 3 each, 10 members, 100 shared items);
+**joining** is free. Roles: *admin* (people, invitations, delete the team, remove anything), *editor* (share, remove
+their own), *viewer* (look and copy). Invitations are single-use links (144 random bits) that expire after 7 days.
+What is shared are **copies**: a flow (Flows menu → "Share a copy with a team…", opened on a teammate's canvas as
+an unsaved flow) or a deployment record (added to a teammate's dashboard on request). Personal flows are never
+exposed. A team always keeps at least one admin. People are shown by wallet address (no emails are stored).
+
+## Cloud builds for Anchor programs (optional)
+
+Vercel can't run the Rust/Solana toolchain, so **Deploy → Build it for me** talks to a builder you host. Set
+`ANCHOR_BUILDER_URL` (public https) and `ANCHOR_BUILDER_TOKEN`; without them the button is hidden. `builder/` has a
+dependency-free reference server, a Dockerfile and a README that you must read first: compiling untrusted Rust runs
+its code, so the builder belongs in a disposable, locked-down container. Flava only forwards `Anchor.toml`,
+`Cargo.toml`, `Cargo.lock` and `programs/<name>/src/**.rs`, requires a Solana sign-in, counts builds against a
+monthly quota (free 3 / Pro 100) and caps the returned program at 3 MB. Tested with a stand-in `anchor` command;
+a real `anchor build` and the Dockerfile have not been run.
+
 ## Avalanche L1s
 
 In the Deploy tab, **Add your L1** takes a name, RPC URL, chain ID, gas-token symbol and an optional explorer URL. Details are validated (https RPC, or http for localhost; no credentials in the URL; chain IDs of the built-in networks are refused), kept in this browser, and the L1 appears next to Fuji and Mainnet. **Test RPC** checks the endpoint answers with the chain ID you typed (some RPCs block browsers, in which case the wallet can still use it).
@@ -430,6 +499,10 @@ Also: `POST /api/verify-contract` (metered, explorer submit) and `POST /api/veri
   asked in chat.
 - `POST /api/audit` — `{ code }` → `{ score, summary, findings, gasFindings }`
 - `POST /api/compile` — `{ code, contractName }` → `{ abi, bytecode, warnings }`, real `solc` compilation
+- `GET|POST /api/deployments`, `PATCH|DELETE /api/deployments/:id` — dashboard records
+- `/api/teams` (+ `/join`, `/:id`, `/:id/invites`, `/:id/members/:member`, `/:id/items`, `/:id/items/:itemId`) — teams
+- `POST /api/storage-layout` — storage layout of two versions (metered as a compile)
+- `GET|POST /api/solana/build`, `GET /api/solana/build/:id` — cloud build start / poll
 - `POST /api/deploy-preview` — `{ code, contractName, network, constructorArgs? }` → `{ deployScript, abiPreview, notes }` (Hardhat script text, no compilation)
 
 ## What's stubbed / not wired up yet

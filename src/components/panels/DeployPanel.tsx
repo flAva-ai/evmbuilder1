@@ -28,6 +28,7 @@ import { lintSolidity } from "@/lib/lint/solidity-lint";
 import type { AbiItem, CompileResponse } from "@/types/flow";
 import { guardedFetch } from "@/lib/api-client";
 import { trackDeploy } from "@/lib/analytics";
+import { recordDeployment } from "@/lib/deployments";
 import { useInteractStore } from "@/lib/evm/interact-store";
 import { parseArgValue } from "@/lib/evm/args";
 
@@ -179,6 +180,19 @@ export function DeployPanel({ code, contractName, disabled, onReviewSecurity }: 
       setStage("done");
       setConfirmMainnet(false);
       trackDeploy({ family: "evm", network: net.custom ? "custom-l1" : network, ok: !!receipt.contractAddress && receipt.status === "success", ref: receipt.contractAddress ?? hash, label: contractName });
+      if (receipt.contractAddress && receipt.status === "success") {
+        recordDeployment({
+          family: "evm",
+          network: net.custom ? "custom" : network,
+          networkLabel: net.label,
+          ...(net.custom ? { rpcUrl: net.chain.rpcUrls.default.http[0] } : {}),
+          chainId: net.chain.id,
+          address: receipt.contractAddress,
+          name: contractName,
+          txHash: hash,
+          abi: compiled.abi as unknown[],
+        });
+      }
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Deployment failed or was rejected";
       // A wallet rejection is the user changing their mind, not a failed deployment.

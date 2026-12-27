@@ -15,18 +15,22 @@ export const FEATURES = {
   solana_tx: "Solana transactions sent",
   monitor_check: "Monitor checks run by hand",
   vercel_deploy: "Vercel deployments",
+  anchor_build: "Cloud program builds",
 } as const;
 export type Feature = keyof typeof FEATURES;
 export const isFeature = (f: string): f is Feature => f in FEATURES;
 
 /** Monthly limits per plan (the month is UTC). Change the numbers here when you set your prices. */
 export const PLAN_LIMITS: Record<Plan, Record<Feature, number | null>> = {
-  free: { compile: 100, audit: 3, assistant: 15, verify: 30, explorer_verify: 30, deploy_preview: 200, solana_overview: 600, solana_cost: 300, solana_inspect: 300, solana_decode: 200, solana_tx: null, monitor_check: 100, vercel_deploy: 10 },
-  pro: { compile: 5000, audit: 40, assistant: 300, verify: 1000, explorer_verify: 1000, deploy_preview: 5000, solana_overview: 30000, solana_cost: 10000, solana_inspect: 10000, solana_decode: 5000, solana_tx: null, monitor_check: 3000, vercel_deploy: 300 },
+  free: { compile: 100, audit: 3, assistant: 15, verify: 30, explorer_verify: 30, deploy_preview: 200, solana_overview: 600, solana_cost: 300, solana_inspect: 300, solana_decode: 200, solana_tx: null, monitor_check: 100, vercel_deploy: 10, anchor_build: 3 },
+  pro: { compile: 5000, audit: 40, assistant: 300, verify: 1000, explorer_verify: 1000, deploy_preview: 5000, solana_overview: 30000, solana_cost: 10000, solana_inspect: 10000, solana_decode: 5000, solana_tx: null, monitor_check: 3000, vercel_deploy: 300, anchor_build: 100 },
 };
 
 /** How many monitors an account can keep. */
 export const MONITOR_LIMITS: Record<Plan, number> = { free: 3, pro: 50 };
+
+/** How many deployments an account can keep on its dashboard. */
+export const DEPLOYMENT_LIMITS: Record<Plan, number> = { free: 25, pro: 500 };
 
 /** A paid plan that has passed its end date counts as free. */
 export function effectivePlan(user: Pick<UserDoc, "plan" | "planUntil"> | null, now = Date.now()): Plan {
@@ -80,3 +84,6 @@ export function aiCostUsd(model: string, t: TokenUse): number {
 
 /** Caps on what one AI request may contain, so a single call can't cost much more than the figures in the pricing table. */
 export const AI_INPUT_LIMITS = { auditChars: 60_000, assistantMessages: 40, assistantMessageChars: 8_000, assistantGraphChars: 120_000 };
+
+/** Team workspaces: creating one is a Pro feature; joining one is free. */
+export const TEAM_LIMITS = { createdPerPerson: 3, members: 10, items: 100, inviteDays: 7 };

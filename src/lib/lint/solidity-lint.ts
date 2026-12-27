@@ -141,6 +141,10 @@ export function lintSolidity(source: string): LintReport {
 
   const contracts: Node[] = ast.children.filter((c: Node) => c.type === "ContractDefinition");
 
+  // State variables typed as an NFT (ERC-721/1155): their transferFrom returns nothing, so there is no result to ignore.
+  const nftVars = new Set<string>();
+  for (const ct of contracts) for (const sn of ct.subNodes ?? []) if (sn.type === "StateVariableDeclaration") for (const v of sn.variables) if (/721|1155/.test(String(v.typeName?.namePath ?? ""))) nftVars.add(v.name);
+
   // State variable names by contract, so a write in a derived contract to a parent's variable is still seen.
   const stateVarsOf = (c: Node): Set<string> => {
     const out = new Set<string>();
@@ -241,7 +245,7 @@ export function lintSolidity(source: string): LintReport {
         // ERC-20 transfer whose result is ignored (tokens like USDT return nothing, others return false instead of reverting)
         if (n.type === "ExpressionStatement") {
           const c2 = memberCall(n.expression);
-          if (c2 && ((c2.member === "transfer" && c2.args.length === 2) || (c2.member === "transferFrom" && c2.args.length === 3))) {
+          if (c2 && !nftVars.has(rootName(c2.target) ?? "") && ((c2.member === "transfer" && c2.args.length === 2) || (c2.member === "transferFrom" && c2.args.length === 3))) {
             add("unchecked-erc20", "medium", n, "ERC-20 transfer result ignored", `${c2.member} returns a bool that isn't checked. A token that returns false instead of reverting would leave your accounting wrong.`, "Use OpenZeppelin's SafeERC20 (safeTransfer / safeTransferFrom).", scope);
           }
         }

@@ -1,5 +1,5 @@
 import { MongoClient, type Collection } from "mongodb";
-import type { AlertDoc, MonitorDoc, BillingUpdate, EventDoc, FlowDb, FlowDoc, NonceDoc, Plan, UsageDoc, UsageRow, UserDoc } from "./flow-db";
+import type { AlertDoc, DeploymentDoc, MonitorDoc, BillingUpdate, EventDoc, FlowDb, FlowDoc, NonceDoc, Plan, UsageDoc, UsageRow, UserDoc, TeamDoc, TeamMemberDoc, TeamInviteDoc, TeamItemDoc, TeamItemSummary } from "./flow-db";
 import { NONCE_TTL_SECONDS, memoryDbEnabled } from "./config";
 import { MemoryFlowDb } from "./memory-db";
 import { HttpError } from "./flows-service";
@@ -44,7 +44,7 @@ export function getDb(): Promise<FlowDb> {
       .connect()
       .then(async () => {
         const d = client.db(process.env.MONGODB_DB || "avalanche_flow_builder");
-        const db = new MongoFlowDb(d.collection<FlowDoc>("flows"), d.collection<NonceDoc>("authNonces"), d.collection<UserDoc>("users"), d.collection<UsageDoc>("usage"), d.collection<EventDoc>("events"), d.collection<MonitorDoc>("monitors"), d.collection<AlertDoc>("alerts"));
+        const db = new MongoFlowDb(d.collection<FlowDoc>("flows"), d.collection<NonceDoc>("authNonces"), d.collection<UserDoc>("users"), d.collection<UsageDoc>("usage"), d.collection<EventDoc>("events"), d.collection<MonitorDoc>("monitors"), d.collection<AlertDoc>("alerts"), d.collection<DeploymentDoc>("deployments"), d.collection<TeamDoc>("teams"), d.collection<TeamMemberDoc>("teamMembers"), d.collection<TeamInviteDoc>("teamInvites"), d.collection<TeamItemDoc>("teamItems"));
         await db.ensureIndexes();
         return db;
       })
@@ -67,6 +67,11 @@ export class MongoFlowDb implements FlowDb {
     private events: Collection<EventDoc>,
     private monitors: Collection<MonitorDoc>,
     private alerts: Collection<AlertDoc>,
+    private deployments: Collection<DeploymentDoc>,
+    private teams: Collection<TeamDoc>,
+    private teamMembers: Collection<TeamMemberDoc>,
+    private teamInvites: Collection<TeamInviteDoc>,
+    private teamItems: Collection<TeamItemDoc>,
   ) {}
 
   async ensureIndexes() {
@@ -80,8 +85,15 @@ export class MongoFlowDb implements FlowDb {
     await this.events.createIndex({ at: -1 });
     await this.events.createIndex({ kind: 1, at: -1 });
     await this.monitors.createIndex({ owner: 1, createdAt: -1 });
+    await this.deployments.createIndex({ owner: 1, createdAt: -1 });
+    await this.deployments.createIndex({ owner: 1, family: 1, network: 1, address: 1 });
     await this.monitors.createIndex({ enabled: 1, "state.lastRunAt": 1 });
     await this.alerts.createIndex({ owner: 1, at: -1 });
+    await this.teamMembers.createIndex({ member: 1 });
+    await this.teamMembers.createIndex({ teamId: 1 });
+    await this.teamInvites.createIndex({ teamId: 1 });
+    await this.teamItems.createIndex({ teamId: 1, createdAt: -1 });
+    await this.teams.createIndex({ createdBy: 1 });
   }
 
   async listFlows(owner: string) {
@@ -214,6 +226,29 @@ export class MongoFlowDb implements FlowDb {
     return this.events.find({ at: { $gte: since } }).sort({ at: -1 }).limit(limit).toArray();
   }
 
+  listDeployments(owner: string) {
+    return this.deployments.find({ owner }).sort({ createdAt: -1 }).limit(500).toArray();
+  }
+  countDeployments(owner: string) {
+    return this.deployments.countDocuments({ owner });
+  }
+  async insertDeployment(doc: DeploymentDoc) {
+    const filter: Record<string, unknown> = { owner: doc.owner, family: doc.family, network: doc.network, address: doc.family === "evm" ? doc.address.toLowerCase() : doc.address };
+    if (doc.chainId !== undefined) filter.chainId = doc.chainId;
+    const existing = await this.deployments.findOne(filter);
+    if (existing) return existing;
+    const stored = { ...doc, address: doc.family === "evm" ? doc.address.toLowerCase() : doc.address };
+    await this.deployments.insertOne(stored);
+    return stored;
+  }
+  async updateDeployment(owner: string, id: string, patch: Partial<DeploymentDoc>) {
+    const res = await this.deployments.updateOne({ _id: id, owner }, { $set: patch });
+    return res.matchedCount > 0;
+  }
+  async deleteDeployment(owner: string, id: string) {
+    const res = await this.deployments.deleteOne({ _id: id, owner });
+    return res.deletedCount > 0;
+  }
   listMonitors(owner: string) {
     return this.monitors.find({ owner }).sort({ createdAt: -1 }).limit(200).toArray();
   }
@@ -242,5 +277,67 @@ export class MongoFlowDb implements FlowDb {
   }
   listAlerts(owner: string, limit: number) {
     return this.alerts.find({ owner }).sort({ at: -1 }).limit(limit).toArray();
+  }
+
+  async insertTeam(team: TeamDoc, admin: TeamMemberDoc) {
+    await this.teams.insertOne(team);
+    await this.teamMembers.insertOne(admin);
+  }
+  getTeam(id: string) {
+    return this.teams.findOne({ _id: id });
+  }
+  async deleteTeam(id: string) {
+    await Promise.all([this.teamMembers.deleteMany({ teamId: id }), this.teamInvites.deleteMany({ teamId: id }), this.teamItems.deleteMany({ teamId: id })]);
+    await this.teams.deleteOne({ _id: id });
+  }
+  async listMemberships(member: string) {
+    const rows = await this.teamMembers.find({ member }).limit(200).toArray();
+    if (!rows.length) return [];
+    const teams = await this.teams.find({ _id: { $in: rows.map((r) => r.teamId) } }).toArray();
+    const byId = new Map(teams.map((t) => [t._id, t]));
+    return rows.flatMap((r) => (byId.has(r.teamId) ? [{ team: byId.get(r.teamId)!, role: r.role }] : [])).sort((a, b) => b.team.createdAt - a.team.createdAt);
+  }
+  countTeamsCreatedBy(member: string) {
+    return this.teams.countDocuments({ createdBy: member });
+  }
+  listMembers(teamId: string) {
+    return this.teamMembers.find({ teamId }).sort({ addedAt: 1 }).limit(500).toArray();
+  }
+  getMembership(teamId: string, member: string) {
+    return this.teamMembers.findOne({ _id: `${teamId}|${member}` });
+  }
+  async putMember(doc: TeamMemberDoc) {
+    await this.teamMembers.replaceOne({ _id: doc._id }, doc, { upsert: true });
+  }
+  async removeMember(teamId: string, member: string) {
+    return (await this.teamMembers.deleteOne({ _id: `${teamId}|${member}` })).deletedCount === 1;
+  }
+  async insertInvite(doc: TeamInviteDoc) {
+    await this.teamInvites.insertOne(doc);
+  }
+  async takeInvite(code: string, now: number) {
+    const v = await this.teamInvites.findOneAndDelete({ _id: code });
+    return v && v.expiresAt > now ? v : null;
+  }
+  listInvites(teamId: string, now: number) {
+    return this.teamInvites.find({ teamId, expiresAt: { $gt: now } }).sort({ createdAt: -1 }).limit(100).toArray();
+  }
+  async deleteInvite(teamId: string, code: string) {
+    return (await this.teamInvites.deleteOne({ _id: code, teamId })).deletedCount === 1;
+  }
+  async insertItem(doc: TeamItemDoc) {
+    await this.teamItems.insertOne(doc);
+  }
+  listItems(teamId: string) {
+    return this.teamItems.find({ teamId }, { projection: { payload: 0 } }).sort({ createdAt: -1 }).limit(500).toArray() as Promise<TeamItemSummary[]>;
+  }
+  getItem(teamId: string, id: string) {
+    return this.teamItems.findOne({ _id: id, teamId });
+  }
+  countItems(teamId: string) {
+    return this.teamItems.countDocuments({ teamId });
+  }
+  async deleteItem(teamId: string, id: string) {
+    return (await this.teamItems.deleteOne({ _id: id, teamId })).deletedCount === 1;
   }
 }

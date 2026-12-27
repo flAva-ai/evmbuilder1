@@ -1,5 +1,6 @@
 import type { FlowEdge, FlowNode, FlowNodeType } from "@/types/flow";
 import type { SolFieldRow, SolInstrAccountRow, SolSeedRow } from "@/types/solana";
+import { EXTRA_SOLANA_TEMPLATES } from "./templates-extra";
 import { newAccountRow, solRowId } from "./defaults";
 
 export interface SolanaTemplate {
@@ -141,9 +142,12 @@ function poll() {
   return b;
 }
 
-export const SOLANA_TEMPLATES: SolanaTemplate[] = [
+export const BUILTIN_SOLANA_TEMPLATES: SolanaTemplate[] = [
   { key: "sol-counter", title: "Counter", description: "A per-wallet counter in a PDA, with an event and a custom error", build: counter },
   { key: "sol-vault", title: "SOL Vault", description: "Per-wallet PDA vault: create, deposit and withdraw SOL", build: vault },
   { key: "sol-notes", title: "On-chain Notes", description: "Strings with max_len, PDAs seeded by an argument, close to refund rent", build: notes },
   { key: "sol-poll", title: "Poll", description: "Polls and one-vote-per-wallet ballots with account-seeded PDAs", build: poll },
 ];
+
+/** The hand-built templates first, then the ones generated from Anchor sources (scripts/sol-template-sources.ts). */
+export const SOLANA_TEMPLATES: SolanaTemplate[] = [...BUILTIN_SOLANA_TEMPLATES, ...EXTRA_SOLANA_TEMPLATES];

@@ -32,7 +32,7 @@ export interface GeneratedTests {
   counts: { hardhat: number; foundry: number };
 }
 
-interface FnInfo {
+export interface FnInfo {
   name: string;
   sig: string;
   inputs: AbiParam[];
@@ -73,8 +73,8 @@ function sourceFacts(source: string, contractName: string): Map<string, { modifi
   return out;
 }
 
-const has = (abi: AbiEntry[], name: string, kind = "function") => abi.some((e) => e.type === kind && e.name === name);
-const hasErr = (abi: AbiEntry[], name: string) => has(abi, name, "error");
+export const has = (abi: AbiEntry[], name: string, kind = "function") => abi.some((e) => e.type === kind && e.name === name);
+export const hasErr = (abi: AbiEntry[], name: string) => has(abi, name, "error");
 
 /* ------------------------------ sample values ------------------------------ */
 
@@ -115,16 +115,18 @@ function sample(p: AbiParam, lang: Lang, ctor: boolean): string {
     else if (/price|fee|cost|min/.test(n)) v = { ts: "1n", sol: "1" };
     else if (/bps|percent|rate/.test(n)) v = { ts: "100n", sol: "100" };
     else if (/^(id|index|proposal\w*|token\w*)$/.test(n) || /id$/.test(n)) v = { ts: "0n", sol: "0" };
+    const width = un[1] || "256";
+    if (lang === "sol" && width !== "256" && v.sol.includes("block.timestamp")) return `uint${width}(${v.sol})`;
     return lang === "ts" ? v.ts : v.sol;
   }
   return lang === "ts" ? "0" : "0";
 }
 
 const tsArgs = (inputs: AbiParam[], ctor = false) => inputs.map((i) => sample(i, "ts", ctor)).join(", ");
-const solArgs = (inputs: AbiParam[], ctor = false) => inputs.map((i) => sample(i, "sol", ctor)).join(", ");
-const unsupportedInSol = (inputs: AbiParam[]) => inputs.some((i) => i.type.includes("[") || i.type === "tuple");
+export const solArgs = (inputs: AbiParam[], ctor = false) => inputs.map((i) => sample(i, "sol", ctor)).join(", ");
+export const unsupportedInSol = (inputs: AbiParam[]) => inputs.some((i) => i.type.includes("[") || i.type === "tuple");
 
-function describeFns(abi: AbiEntry[], source: string, contractName: string): FnInfo[] {
+export function describeFns(abi: AbiEntry[], source: string, contractName: string): FnInfo[] {
   const facts = sourceFacts(source, contractName);
   const hasOwnable = has(abi, "owner") && has(abi, "transferOwnership");
   return abi

@@ -49,7 +49,7 @@ export interface SolcContract {
   };
   storageLayout?: {
     storage: { label: string; offset: number; slot: string; type: string }[];
-    types: Record<string, { label: string; encoding?: string; numberOfBytes?: string }> | null;
+    types: Record<string, { label: string; encoding?: string; numberOfBytes?: string; base?: string; key?: string; value?: string; members?: { label: string; offset: number; slot: string; type: string }[] }> | null;
   };
 }
 

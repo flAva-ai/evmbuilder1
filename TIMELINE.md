@@ -1,0 +1,85 @@
+# Flava: build timeline and tool status
+
+Flava (flavatech.net) turns a visual flow into deployable code for **EVM chains** and **Solana/Anchor**.
+This file is meant for the GitHub repo: milestones in the order they shipped, then what each tool is verified to do.
+
+"Verified" means an automated test in a local harness (Hardhat node, mock Solana RPC, mock explorer/GitHub/Vercel).
+**Nothing has been run against live services yet** (real Fuji deploy, Stripe, Vercel publish, explorer verify, webhooks).
+
+## Timeline
+
+| # | Milestone |
+|---|-----------|
+| 1 | Avalanche flow builder: nodes to Solidity, compile in the browser, deploy to Fuji, ABI viewer |
+| 2 | Mainnet support, ABI download, Solidity importer (paste code, get a flow) |
+| 3 | Saved flows, MongoDB accounts, wallet sign-in (EVM and Solana) |
+| 4 | Platform for all EVM chains plus Solana; chain picker at start |
+| 5 | Solana builder: Anchor program generation, Helius-backed RPC, devnet deploy, paste-code import |
+| 6 | Usage metering, plans, quotas, admin page, Stripe billing, analytics (page views, deploys) |
+| 7 | Light/dark theme |
+| 8 | EVM tools: Lint, Interact, Tx decoder, security scanner, simulate-before-signing |
+| 9 | Solana tools: Lint, Inspect (account, tx, PDA), token launcher, authority manager |
+| 10 | EVM Tools tabs: Tests, Gas and size, Verify, Upgrade, Token launcher, dApp front end, GitHub export, Multi-chain, Safe handoff, Monitor |
+| 11 | Monitoring and alerts (webhooks, scheduled checks), Publish on Vercel |
+| 12 | NFT, vesting and airdrop launchers |
+| 13 | Fuzz and invariant Foundry tests, Docs generator |
+| 14 | Multisend, Storage-layout diff, 13 more templates (27 EVM, 7 Solana) |
+| 15 | Per-deployment dashboard, Team workspaces |
+| 16 | Cloud Anchor builds via a self-hosted builder (`builder/`) |
+
+## Tool status
+
+Legend: **Tested** = automated test passes. **Mock only** = tested against a stand-in for the real service.
+
+### EVM
+| Tool | Status | Notes |
+|---|---|---|
+| Flow to Solidity, compile, Code tab | Tested | OpenZeppelin 5.6.1, solc 0.8.36 |
+| Solidity importer | Tested | Round-trips all templates |
+| Deploy (Fuji, mainnet, custom RPC) | Tested on Hardhat | Real Fuji not run |
+| ABI viewer / download | Tested | |
+| Lint and security scanner | Tested | |
+| Interact, Tx decoder, simulate before signing | Tested | |
+| Tests generator (+ fuzz/invariant) | Tested | Generated tests run in real Foundry |
+| Docs generator | Tested | |
+| Gas and size | Tested | |
+| Verify on explorer | Mock only | Mock Etherscan-style API |
+| Upgrade (proxy) | Tested | |
+| Storage layout diff | Tested | 21 unit cases plus UI |
+| Token, NFT, vesting, airdrop launchers | Tested | 10 behaviour suites on Hardhat |
+| Multisend | Tested | Batches, refusal handling, ERC-20 approval |
+| Multi-chain, Safe handoff | Tested | |
+| dApp front end generator | Tested | |
+| GitHub export | Mock only | Mock GitHub API |
+| Publish on Vercel | Mock only | Mock Vercel API |
+| Monitor and alerts | Tested | Webhook is a local receiver; scheduled route needs `CRON_SECRET` |
+| 27 templates | Tested | |
+
+### Solana
+| Tool | Status | Notes |
+|---|---|---|
+| Flow to Anchor program, project zip | Tested | Templates pass `cargo check` |
+| Paste-code import | Tested | |
+| Lint, Inspect (account/tx/PDA), size | Tested | |
+| Deploy, upgrade authority, make immutable, close | Tested | Mock devnet that enforces loader rules; real devnet not run |
+| Token launcher | Tested | |
+| Ship (GitHub / Vercel) | Mock only | |
+| Cloud build ("Build it for me") | Mock only | Stand-in `anchor` command; real `anchor build` and Dockerfile not run |
+
+### Platform
+| Area | Status |
+|---|---|
+| Accounts, wallet sign-in (EVM, Solana) | Tested (in-memory DB) |
+| Plans, quotas, admin | Tested |
+| Stripe checkout, portal, webhooks | Mock only |
+| Analytics | Tested |
+| Deployment dashboard | Tested |
+| Team workspaces | Tested |
+| Light/dark theme | Tested |
+
+## Before announcing
+
+1. Deploy the current build and set `CRON_SECRET` in Vercel.
+2. One real Fuji deploy, explorer verify, webhook alert and Vercel publish.
+3. One real `anchor build` through `builder/` (in a locked-down container).
+4. Rotate the MongoDB password that was pasted into chat earlier.

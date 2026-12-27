@@ -3,6 +3,8 @@
 import { SecurityNotice } from "@/components/lint/SecurityNotice";
 import { lintAnchor } from "@/lib/lint/anchor-lint";
 import { trackDeploy } from "@/lib/analytics";
+import { recordDeployment } from "@/lib/deployments";
+import { buildInCloud, cloudBuildAvailable } from "@/lib/solana/cloud-build";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Check, ExternalLink, KeyRound, Loader2, Rocket, Upload, Wallet as WalletIcon } from "lucide-react";
 import type { Keypair, PublicKey } from "@solana/web3.js";
@@ -44,6 +46,25 @@ export function SolanaDeployPanel({ result, programNodeId }: { result: AnchorRes
   const [cluster, setCluster] = useState<DeployCluster>("devnet");
   const [so, setSo] = useState<{ name: string; bytes: Uint8Array } | null>(null);
   const [soError, setSoError] = useState<string | null>(null);
+  const [cloud, setCloud] = useState<{ available: boolean; busy: boolean; log: string; status: string; error: string | null }>({ available: false, busy: false, log: "", status: "", error: null });
+  useEffect(() => {
+    let live = true;
+    void cloudBuildAvailable().then((a) => live && setCloud((c) => ({ ...c, available: a })));
+    return () => { live = false; };
+  }, []);
+  async function buildCloud() {
+    setCloud((c) => ({ ...c, busy: true, log: "", status: "queued", error: null }));
+    try {
+      const out = await buildInCloud(result, (log, status) => setCloud((c) => ({ ...c, log, status })));
+      const lib = await loadDeploy();
+      const err = lib.validateProgramBinary(out.bytes);
+      setSoError(err);
+      setSo(err ? null : { name: out.name, bytes: out.bytes });
+      setCloud((c) => ({ ...c, busy: false, status: "done" }));
+    } catch (e) {
+      setCloud((c) => ({ ...c, busy: false, error: e instanceof Error ? e.message : "The build failed." }));
+    }
+  }
   const [keypair, setKeypair] = useState<Keypair | null>(null);
   const [kpError, setKpError] = useState<string | null>(null);
   const [wallet, setWallet] = useState<{ w: DetectedSolanaWallet; address: string } | null>(null);
@@ -221,6 +242,7 @@ export function SolanaDeployPanel({ result, programNodeId }: { result: AnchorRes
       });
       setDone(res);
       trackDeploy({ family: "solana", network: cluster, ok: true, ref: programId, label: result.programName });
+      recordDeployment({ family: "solana", network: cluster, networkLabel: cluster === "devnet" ? "Devnet" : "Testnet", address: programId, name: result.programName });
       void refreshBalance();
     } catch (e) {
       const err = e as { message?: string; buffer?: string };
@@ -291,6 +313,19 @@ export function SolanaDeployPanel({ result, programNodeId }: { result: AnchorRes
               <span className="text-[12px] text-[var(--text-secondary)]">{so ? `${so.name} · ${len.toLocaleString()} bytes` : <>from <span className="font-mono">target/deploy/{result.programName}.so</span></>}</span>
             </div>
             {soError && <p role="alert" className="text-[12px] text-[var(--danger-soft)]">{soError}</p>}
+            {cloud.available && (
+              <div className="space-y-1.5" data-testid="cloud-build">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <button className={btn} disabled={cloud.busy} onClick={() => void buildCloud()} data-testid="cloud-build-run">
+                    {cloud.busy ? <Loader2 size={13} className="animate-spin" /> : <Rocket size={13} />} Build it for me
+                  </button>
+                  <span className="text-[11.5px] text-[var(--text-tertiary)]">Compiles on our build server, so you don&apos;t need Rust installed. Counts toward your monthly builds.</span>
+                </div>
+                {cloud.status && cloud.status !== "done" && !cloud.error && <p className="text-[11.5px] text-[var(--text-secondary)]" data-testid="cloud-build-status">Build {cloud.status}…</p>}
+                {cloud.log && <pre className="max-h-40 overflow-auto rounded-md bg-[var(--bg-void)] border border-[var(--border-hairline)] p-2 text-[10.5px] text-[var(--text-secondary)] whitespace-pre-wrap" data-testid="cloud-build-log">{cloud.log}</pre>}
+                {cloud.error && <p role="alert" className="text-[12px] text-[var(--danger-soft)]" data-testid="cloud-build-error">{cloud.error}</p>}
+              </div>
+            )}
 
             {!isUpgrade && (
               <div className="flex items-center gap-2 flex-wrap">

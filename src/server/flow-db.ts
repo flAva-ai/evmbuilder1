@@ -104,6 +104,68 @@ export interface EventDoc {
   label: string | null;
 }
 
+/** One contract or program the person deployed with Flava (or added by hand), shown on their dashboard. */
+export interface DeploymentDoc {
+  _id: string;
+  owner: string;
+  family: "evm" | "solana";
+  /** EVM: a chain key from the chain list, or "custom" with rpcUrl and chainId. Solana: devnet | testnet | mainnet. */
+  network: string;
+  networkLabel: string;
+  rpcUrl?: string;
+  chainId?: number;
+  /** Contract address or program id. */
+  address: string;
+  name: string;
+  label?: string;
+  txHash?: string;
+  /** EVM only: lets the dashboard read the contract. */
+  abi?: unknown[];
+  createdAt: number;
+}
+
+export type TeamRole = "admin" | "editor" | "viewer";
+
+export interface TeamDoc {
+  _id: string;
+  name: string;
+  /** Owner key of the person who created it. */
+  createdBy: string;
+  createdAt: number;
+}
+
+/** One person in one team. `_id` is `${teamId}|${member}`. */
+export interface TeamMemberDoc {
+  _id: string;
+  teamId: string;
+  /** Owner key ("0x…" or "sol:…"). */
+  member: string;
+  role: TeamRole;
+  addedAt: number;
+}
+
+/** A single-use invitation. `_id` is the secret code. */
+export interface TeamInviteDoc {
+  _id: string;
+  teamId: string;
+  role: TeamRole;
+  createdBy: string;
+  createdAt: number;
+  expiresAt: number;
+}
+
+/** Something shared with a team: a copy of a flow, or a deployment record. `payload` is the flow snapshot or the deployment fields. */
+export interface TeamItemDoc {
+  _id: string;
+  teamId: string;
+  kind: "flow" | "deployment";
+  sharedBy: string;
+  title: string;
+  payload: unknown;
+  createdAt: number;
+}
+export type TeamItemSummary = Omit<TeamItemDoc, "payload">;
+
 export type MonitorKind = "events" | "control" | "balance" | "program" | "activity";
 
 /** One thing a user wants watched. Checked by the cron route and by "Check now". */
@@ -178,6 +240,34 @@ export interface FlowDb {
   /** Newest first. */
   eventsSince(since: number, limit: number): Promise<EventDoc[]>;
 
+  listDeployments(owner: string): Promise<DeploymentDoc[]>;
+  countDeployments(owner: string): Promise<number>;
+  /** Adds the deployment, or returns the one already stored for the same network and address. */
+  insertDeployment(doc: DeploymentDoc): Promise<DeploymentDoc>;
+  updateDeployment(owner: string, id: string, patch: Partial<Pick<DeploymentDoc, "label">>): Promise<boolean>;
+  deleteDeployment(owner: string, id: string): Promise<boolean>;
+  insertTeam(team: TeamDoc, admin: TeamMemberDoc): Promise<void>;
+  getTeam(id: string): Promise<TeamDoc | null>;
+  /** Removes the team with its members, invitations and shared items. */
+  deleteTeam(id: string): Promise<void>;
+  /** Every team this person belongs to, with their role. */
+  listMemberships(member: string): Promise<{ team: TeamDoc; role: TeamRole }[]>;
+  countTeamsCreatedBy(member: string): Promise<number>;
+  listMembers(teamId: string): Promise<TeamMemberDoc[]>;
+  getMembership(teamId: string, member: string): Promise<TeamMemberDoc | null>;
+  putMember(doc: TeamMemberDoc): Promise<void>;
+  removeMember(teamId: string, member: string): Promise<boolean>;
+  insertInvite(doc: TeamInviteDoc): Promise<void>;
+  /** Atomically fetches and removes an invitation so it works once. Returns null when it is unknown or expired. */
+  takeInvite(code: string, now: number): Promise<TeamInviteDoc | null>;
+  listInvites(teamId: string, now: number): Promise<TeamInviteDoc[]>;
+  deleteInvite(teamId: string, code: string): Promise<boolean>;
+  insertItem(doc: TeamItemDoc): Promise<void>;
+  /** Newest first, without the payload. */
+  listItems(teamId: string): Promise<TeamItemSummary[]>;
+  getItem(teamId: string, id: string): Promise<TeamItemDoc | null>;
+  countItems(teamId: string): Promise<number>;
+  deleteItem(teamId: string, id: string): Promise<boolean>;
   listMonitors(owner: string): Promise<MonitorDoc[]>;
   getMonitor(owner: string, id: string): Promise<MonitorDoc | null>;
   countMonitors(owner: string): Promise<number>;

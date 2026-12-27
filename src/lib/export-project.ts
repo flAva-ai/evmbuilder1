@@ -2,6 +2,8 @@ import { lintSolidity } from "@/lib/lint/solidity-lint";
 import { securityReportMarkdown } from "@/lib/lint/report";
 import JSZip from "jszip";
 import { buildDeployScript, NETWORK_CONFIG } from "@/lib/deploy-script";
+import { generateDocs } from "@/lib/evm/docgen";
+import { generateFuzzTests } from "@/lib/evm/fuzzgen";
 import { foundryConfigFiles, generateEvmTests, type AbiEntry } from "@/lib/evm/testgen";
 import { SOLC_VERSION } from "@/lib/solc-version";
 
@@ -190,7 +192,9 @@ export function evmProjectFiles({ code, contractName, constructorArgs, abi, extr
   ];
   if (abi) {
     const t = generateEvmTests({ abi, contractName: name, source: code });
-    files.push(...t.files, ...foundryConfigFiles(SOLC_VERSION));
+    const doc = generateDocs({ source: code, contractName: name, abi });
+    if (doc) files.push({ path: `docs/${name}.md`, content: doc.markdown });
+    files.push(...t.files, ...generateFuzzTests({ abi, contractName: name, source: code }).files, ...foundryConfigFiles(SOLC_VERSION));
   }
 
   const constructorParams = extractConstructorParams(code);
