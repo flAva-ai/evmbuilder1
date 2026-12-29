@@ -15,6 +15,8 @@ export const SAFE_PREFIX: Record<number, string> = {
   43114: "avax",
   43113: "fuji",
   56: "bnb",
+  59144: "linea",
+  534352: "scr",
   97: "bnbt",
 };
 

@@ -164,6 +164,14 @@ export interface TeamItemDoc {
   payload: unknown;
   createdAt: number;
 }
+/** One line in a team's activity log. `text` is plain and never holds secrets (no invitation codes). */
+export interface TeamEventDoc {
+  _id: string;
+  teamId: string;
+  at: number;
+  actor: string;
+  text: string;
+}
 export type TeamItemSummary = Omit<TeamItemDoc, "payload">;
 
 export type MonitorKind = "events" | "control" | "balance" | "program" | "activity";
@@ -262,6 +270,9 @@ export interface FlowDb {
   takeInvite(code: string, now: number): Promise<TeamInviteDoc | null>;
   listInvites(teamId: string, now: number): Promise<TeamInviteDoc[]>;
   deleteInvite(teamId: string, code: string): Promise<boolean>;
+  addTeamEvent(doc: TeamEventDoc): Promise<void>;
+  /** Newest first. Only the latest 200 per team are kept. */
+  listTeamEvents(teamId: string, limit: number): Promise<TeamEventDoc[]>;
   insertItem(doc: TeamItemDoc): Promise<void>;
   /** Newest first, without the payload. */
   listItems(teamId: string): Promise<TeamItemSummary[]>;

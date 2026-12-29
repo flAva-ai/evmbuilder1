@@ -8,6 +8,10 @@ import {
   baseSepolia,
   bsc,
   bscTestnet,
+  linea,
+  lineaSepolia,
+  scroll,
+  scrollSepolia,
   mainnet,
   optimism,
   optimismSepolia,
@@ -26,7 +30,7 @@ export interface ChainInfo {
   chain: Chain;
   /** Real money chain: deploys need an explicit confirmation. */
   mainnet: boolean;
-  family: "avalanche" | "ethereum" | "base" | "arbitrum" | "optimism" | "polygon" | "bnb";
+  family: "avalanche" | "ethereum" | "base" | "arbitrum" | "optimism" | "polygon" | "bnb" | "linea" | "scroll";
   /** Explorer base URL (viem's own default, or an override). */
   explorer: string;
   /** Public RPC used for the generated Hardhat config and script. */
@@ -78,6 +82,10 @@ export const CHAINS: ChainInfo[] = [
   info("polygon", "Polygon PoS", "Polygon", "polygon", polygon, true, "polygon", { rpcUrl: "https://polygon-rpc.com" }),
   info("bsc-testnet", "BNB testnet", "BNB testnet", "bsc_testnet", bscTestnet, false, "bnb"),
   info("bsc", "BNB Smart Chain", "BNB", "bsc", bsc, true, "bnb"),
+  info("linea-sepolia", "Linea Sepolia", "Linea Sepolia", "linea_sepolia", lineaSepolia, false, "linea"),
+  info("linea", "Linea mainnet", "Linea", "linea", linea, true, "linea"),
+  info("scroll-sepolia", "Scroll Sepolia", "Scroll Sepolia", "scroll_sepolia", scrollSepolia, false, "scroll"),
+  info("scroll", "Scroll mainnet", "Scroll", "scroll", scroll, true, "scroll"),
 ];
 
 export const CHAIN_BY_KEY: Record<string, ChainInfo> = Object.fromEntries(CHAINS.map((c) => [c.key, c]));
@@ -90,11 +98,13 @@ export const FAMILY_LABEL: Record<ChainInfo["family"], string> = {
   optimism: "Optimism",
   polygon: "Polygon",
   bnb: "BNB Chain",
+  linea: "Linea",
+  scroll: "Scroll",
 };
 
 /** Families in picker order, each with its testnet and mainnet. */
 export function chainFamilies() {
-  const order: ChainInfo["family"][] = ["avalanche", "ethereum", "base", "arbitrum", "optimism", "polygon", "bnb"];
+  const order: ChainInfo["family"][] = ["avalanche", "ethereum", "base", "arbitrum", "optimism", "polygon", "bnb", "linea", "scroll"];
   return order.map((family) => ({
     family,
     label: FAMILY_LABEL[family],

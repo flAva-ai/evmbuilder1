@@ -133,6 +133,7 @@ export function TopBar({ onOpenPalette, onOpenAssistant }: TopBarProps) {
           <FileInput size={12} />
           <span className="hidden sm:inline">Import</span>
         </button>
+        <a href="/guide" className="hidden md:inline-flex text-[11.5px] font-medium px-2.5 py-1.5 rounded-md border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]" data-testid="guide-link">Guide</a>
         <FlowsMenu />
         <TemplateMenuButton compactLabel />
         <ThemeToggle compact />

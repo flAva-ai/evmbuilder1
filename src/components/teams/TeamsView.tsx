@@ -124,6 +124,17 @@ function TeamPanel({ id, onGone, onError }: { id: string; onGone: () => void; on
           </div>
         )}
       </section>
+      <section className={card}>
+        <h3 className="text-[12.5px] font-semibold mb-2">Recent activity</h3>
+        <ul className="space-y-1" data-testid="team-activity">
+          {d.activity.map((a, i) => (
+            <li key={i} className="text-[12px] text-[var(--text-secondary)]">
+              <span className="text-[var(--text-tertiary)]">{new Date(a.at).toLocaleString()} · </span>
+              <span className="font-mono">{a.actor === d.you ? "You" : short(a.actor)}</span> {a.text}
+            </li>
+          ))}
+        </ul>
+      </section>
     </div>
   );
 }

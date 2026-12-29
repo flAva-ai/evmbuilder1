@@ -232,7 +232,7 @@ Flava opens on a start screen: choose **EVM** or **Solana** first. With accounts
 
 ## Chains
 
-**EVM:** Avalanche (Fuji, mainnet), Ethereum (Sepolia, mainnet), Base, Arbitrum, Optimism, Polygon and BNB Chain, each with a testnet and mainnet, defined in `src/lib/chains.ts`. Avalanche stays one click away in the Deploy tab; the rest are under **More chains**. Mainnets need the confirmation checkbox. The deploy script, Hardhat config and explorer links all come from the same registry, and the exported project includes every network. Add a chain by adding one line there, or use **Add your L1** below for any EVM chain with an RPC.
+**EVM:** Avalanche (Fuji, mainnet), Ethereum (Sepolia, mainnet), Base, Arbitrum, Optimism, Polygon, BNB Chain, Linea and Scroll, each with a testnet and mainnet, defined in `src/lib/chains.ts`. Avalanche stays one click away in the Deploy tab; the rest are under **More chains**. Mainnets need the confirmation checkbox. The deploy script, Hardhat config and explorer links all come from the same registry, and the exported project includes every network. Add a chain by adding one line there, or use **Add your L1** below for any EVM chain with an RPC.
 
 Contracts compile for the **Cancun** EVM version (OpenZeppelin 5.x needs it for ERC-1155 and some utilities). All listed chains support it as of this release; if you target an older chain, check its EVM version first.
 
@@ -454,8 +454,8 @@ variable, changing a struct, array length, mapping key or inheritance order is a
 ## More starter templates
 
 27 EVM templates (10 new: payment splitter, crowdfunding, subscription, token faucet, soulbound badge, English
-auction, timelock queue, tip jar, ERC-4626 vault, governance token) and 7 Solana ones (3 new: guestbook, crowdfund,
-tip jar). They are generated: edit `scripts/template-sources.ts` / `scripts/sol-template-sources.ts`, then
+auction, timelock queue, tip jar, ERC-4626 vault, governance token) and 9 Solana ones (5 new: guestbook, crowdfund,
+tip jar, arbiter escrow, time-locked vault). They are generated: edit `scripts/template-sources.ts` / `scripts/sol-template-sources.ts`, then
 `npm run gen:templates`, which imports each source with the real importers and rewrites `templates-extra.ts`.
 
 ## Deployment dashboard
@@ -463,7 +463,7 @@ tip jar). They are generated: edit `scripts/template-sources.ts` / `scripts/sol-
 `/dashboard` (link in the Flows menu). Contracts and programs deployed while signed in are added automatically (or
 add one by hand). Each card reads the network live from the browser: balance, `owner()`, ERC-20 name/symbol/supply,
 EIP-1967 proxy target, Solana upgrade authority and size, and how many monitors watch it. Limits: 25 (free) / 500
-(Pro) per account. Custom networks need a public https RPC address.
+(Pro) per account. Custom networks need a public https RPC address. **Watch this** on a card creates a monitor in two clicks (ownership/upgrade changes, all events if the ABI was saved, or Solana program changes); the webhook address is remembered in the browser.
 
 ## Team workspaces
 
@@ -472,7 +472,14 @@ EIP-1967 proxy target, Solana upgrade authority and size, and how many monitors 
 their own), *viewer* (look and copy). Invitations are single-use links (144 random bits) that expire after 7 days.
 What is shared are **copies**: a flow (Flows menu → "Share a copy with a team…", opened on a teammate's canvas as
 an unsaved flow) or a deployment record (added to a teammate's dashboard on request). Personal flows are never
-exposed. A team always keeps at least one admin. People are shown by wallet address (no emails are stored).
+exposed. A team always keeps at least one admin. People are shown by wallet address (no emails are stored). A **Recent activity** list (latest 200 kept) shows who joined, changed roles, shared or removed things; it never contains invitation codes.
+
+## First-time walkthrough
+
+`/guide` (also the **Guide** button in the top bar, and a one-time "New here?" banner) walks through every tool in
+plain language: what it does, where to find it, the steps, and what to be careful about. It has tick-boxes (kept in
+the browser) and an EVM / Solana filter. The text lives in `src/lib/guide-content.ts`; when you add a tool tab, add
+its entry there (the guide test checks that every tool tab name appears).
 
 ## Cloud builds for Anchor programs (optional)
 

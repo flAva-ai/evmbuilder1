@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { ReactFlowProvider } from "reactflow";
 import { FileCode2, Rocket, Search, Wallet, Workflow, Wrench } from "lucide-react";
 import { NodePalette } from "@/components/panels/NodePalette";
+import { GuideBanner } from "@/components/guide/GuideBanner";
 import { TopBar } from "@/components/panels/TopBar";
 import { FlowCanvas } from "@/components/flow/FlowCanvas";
 import { SolanaCodeView } from "./SolanaCodeView";
@@ -87,6 +88,7 @@ export function SolanaWorkspace() {
             onToggleCollapsed={() => setPaletteCollapsed((c) => !c)}
           />
           <div className="flex-1 flex flex-col min-w-0">
+            <GuideBanner />
             <TopBar onOpenPalette={() => setPaletteMobileOpen(true)} onOpenAssistant={() => {}} />
             <div className="h-10 shrink-0 flex items-center gap-1 px-3 sm:px-5 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]">
               {tab("canvas", "Canvas", <Workflow size={12} />)}

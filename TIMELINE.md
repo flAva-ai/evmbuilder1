@@ -26,6 +26,7 @@ This file is meant for the GitHub repo: milestones in the order they shipped, th
 | 14 | Multisend, Storage-layout diff, 13 more templates (27 EVM, 7 Solana) |
 | 15 | Per-deployment dashboard, Team workspaces |
 | 16 | Cloud Anchor builds via a self-hosted builder (`builder/`) |
+| 17 | One-click Watch on the dashboard, team activity log, Linea and Scroll, escrow and time-vault Solana templates, `/guide` first-time walkthrough |
 
 ## Tool status
 
@@ -54,11 +55,12 @@ Legend: **Tested** = automated test passes. **Mock only** = tested against a sta
 | Publish on Vercel | Mock only | Mock Vercel API |
 | Monitor and alerts | Tested | Webhook is a local receiver; scheduled route needs `CRON_SECRET` |
 | 27 templates | Tested | |
+| Linea, Scroll (and the 7 existing chain families) | Config only | Picker and chain list tested; no live deploy on any chain |
 
 ### Solana
 | Tool | Status | Notes |
 |---|---|---|
-| Flow to Anchor program, project zip | Tested | Templates pass `cargo check` |
+| Flow to Anchor program, project zip | Tested | 9 templates pass `cargo check` |
 | Paste-code import | Tested | |
 | Lint, Inspect (account/tx/PDA), size | Tested | |
 | Deploy, upgrade authority, make immutable, close | Tested | Mock devnet that enforces loader rules; real devnet not run |
@@ -73,8 +75,9 @@ Legend: **Tested** = automated test passes. **Mock only** = tested against a sta
 | Plans, quotas, admin | Tested |
 | Stripe checkout, portal, webhooks | Mock only |
 | Analytics | Tested |
-| Deployment dashboard | Tested |
-| Team workspaces | Tested |
+| Deployment dashboard (incl. Watch) | Tested |
+| Team workspaces (incl. activity log) | Tested |
+| First-time guide (/guide) | Tested |
 | Light/dark theme | Tested |
 
 ## Before announcing

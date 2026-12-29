@@ -21,11 +21,70 @@ const explorer = (d: DeploymentRecord) => {
   return base ? `${base}/address/${d.address}` : null;
 };
 
+const WEBHOOK_KEY = "afb.webhook.v1";
+
+/** One-click alerts: picks a sensible monitor for this deployment and asks only for where to send the alert. */
+function WatchForm({ d, onDone, onError }: { d: DeploymentRecord; onDone: () => void; onError: (m: string) => void }) {
+  const kinds = d.family === "solana"
+    ? [{ id: "program", label: "Program upgrades, authority changes and closure" }]
+    : [{ id: "control", label: "Ownership and upgrade changes" }, ...(d.abi ? [{ id: "events", label: "Every event (uses the saved ABI)" }] : [])];
+  const [kind, setKind] = useState(kinds[0].id);
+  const [hook, setHook] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => { try { setHook(window.localStorage.getItem(WEBHOOK_KEY) ?? ""); } catch { /* private mode */ } }, 0);
+    return () => clearTimeout(t);
+  }, []);
+  return (
+    <form
+      className="mt-3 flex items-end gap-2 flex-wrap border-t border-[var(--border-hairline)] pt-3"
+      data-testid="watch-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setBusy(true);
+        fetch("/api/monitors", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: `${d.label ?? d.name}`.slice(0, 50),
+            family: d.family,
+            network: d.network,
+            ...(d.network === "custom" ? { rpcUrl: d.rpcUrl, chainId: d.chainId } : {}),
+            target: d.address,
+            kind,
+            params: kind === "events" ? { abi: d.abi } : {},
+            webhook: hook.trim(),
+          }),
+        })
+          .then(async (r) => {
+            const b = (await r.json().catch(() => null)) as { error?: string } | null;
+            if (!r.ok) throw new Error(b?.error ?? "Couldn't set up the alert.");
+            try { window.localStorage.setItem(WEBHOOK_KEY, hook.trim()); } catch { /* private mode */ }
+            onDone();
+          })
+          .catch((x) => onError(x.message))
+          .finally(() => setBusy(false));
+      }}
+    >
+      <label className="text-[11px] text-[var(--text-tertiary)]">Alert me about
+        <select className={`${input} block mt-0.5`} value={kind} onChange={(e) => setKind(e.target.value)} data-testid="watch-kind">
+          {kinds.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
+        </select>
+      </label>
+      <label className="text-[11px] text-[var(--text-tertiary)] flex-1 min-w-[220px]">Send it to (Slack, Discord or your own https address)
+        <input className={`${input} block mt-0.5 w-full`} value={hook} onChange={(e) => setHook(e.target.value)} placeholder="https://hooks.slack.com/…" data-testid="watch-webhook" />
+      </label>
+      <button className={btn} type="submit" disabled={busy || !hook.trim()} data-testid="watch-submit">{busy ? "Setting up…" : "Start watching"}</button>
+    </form>
+  );
+}
+
 function Card({ d, watching, onChanged, onError }: { d: DeploymentRecord; watching: number; onChanged: () => void; onError: (m: string) => void }) {
   const [live, setLive] = useState<LiveStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(d.label ?? d.name);
+  const [watchOpen, setWatchOpen] = useState(false);
   const load = useCallback(async () => {
     setBusy(true);
     setLive(await readLive(d));
@@ -97,8 +156,14 @@ function Card({ d, watching, onChanged, onError }: { d: DeploymentRecord; watchi
               <div><dt className="text-[var(--text-tertiary)]">Last deployed</dt><dd className="text-[var(--text-primary)]">slot {live.lastDeploySlot?.toLocaleString()}</dd></div>
             </>
           )}
-          <div><dt className="text-[var(--text-tertiary)]">Monitors</dt><dd className="text-[var(--text-primary)]" data-testid="dash-watching">{watching ? `${watching} watching` : "none yet (Tools → Monitor)"}</dd></div>
+          <div><dt className="text-[var(--text-tertiary)]">Monitors</dt><dd className="text-[var(--text-primary)]" data-testid="dash-watching">{watching ? `${watching} watching` : "none yet"}</dd></div>
         </dl>
+      )}
+      {live?.state === "live" && (
+        <div className="mt-2">
+          <button className={btn} onClick={() => setWatchOpen((v) => !v)} data-testid="watch-open">{watchOpen ? "Cancel" : watching ? "Add another alert" : "Watch this"}</button>
+          {watchOpen && <WatchForm d={d} onError={onError} onDone={() => { setWatchOpen(false); onChanged(); }} />}
+        </div>
       )}
     </div>
   );

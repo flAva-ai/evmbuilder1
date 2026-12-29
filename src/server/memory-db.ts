@@ -1,4 +1,4 @@
-import type { BillingUpdate, EventDoc, FlowDb, FlowDoc, NonceDoc, Plan, UsageDoc, UsageRow, UserDoc, MonitorDoc, AlertDoc, DeploymentDoc, TeamDoc, TeamMemberDoc, TeamInviteDoc, TeamItemDoc, TeamItemSummary } from "./flow-db";
+import type { BillingUpdate, EventDoc, FlowDb, FlowDoc, NonceDoc, Plan, UsageDoc, UsageRow, UserDoc, MonitorDoc, AlertDoc, DeploymentDoc, TeamDoc, TeamMemberDoc, TeamInviteDoc, TeamItemDoc, TeamItemSummary, TeamEventDoc } from "./flow-db";
 
 /** In-memory stand-in for MongoDB. Used by tests and by `AFB_DEV_MEMORY_DB=1` for local development only. */
 export class MemoryFlowDb implements FlowDb {
@@ -14,6 +14,7 @@ export class MemoryFlowDb implements FlowDb {
   teamMembers = new Map<string, TeamMemberDoc>();
   teamInvites = new Map<string, TeamInviteDoc>();
   teamItems = new Map<string, TeamItemDoc>();
+  teamEvents: TeamEventDoc[] = [];
 
   async listFlows(owner: string) {
     return [...this.flows.values()]
@@ -218,6 +219,18 @@ export class MemoryFlowDb implements FlowDb {
     for (const [k, m] of this.teamMembers) if (m.teamId === id) this.teamMembers.delete(k);
     for (const [k, v] of this.teamInvites) if (v.teamId === id) this.teamInvites.delete(k);
     for (const [k, v] of this.teamItems) if (v.teamId === id) this.teamItems.delete(k);
+    this.teamEvents = this.teamEvents.filter((e) => e.teamId !== id);
+  }
+  async addTeamEvent(doc: TeamEventDoc) {
+    this.teamEvents.push(structuredClone(doc));
+    const mine = this.teamEvents.filter((e) => e.teamId === doc.teamId);
+    if (mine.length > 200) {
+      const drop = new Set(mine.sort((a, b) => a.at - b.at).slice(0, mine.length - 200));
+      this.teamEvents = this.teamEvents.filter((e) => !drop.has(e));
+    }
+  }
+  async listTeamEvents(teamId: string, limit: number) {
+    return this.teamEvents.filter((e) => e.teamId === teamId).sort((a, b) => b.at - a.at).slice(0, limit).map((e) => structuredClone(e));
   }
   async listMemberships(member: string) {
     const out: { team: TeamDoc; role: TeamMemberDoc["role"] }[] = [];

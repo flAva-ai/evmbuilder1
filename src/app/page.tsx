@@ -11,6 +11,7 @@ import { CodeView } from "@/components/panels/CodeView";
 import { AuthGate } from "@/components/auth/AuthGate";
 import { QuotaNotice } from "@/components/auth/QuotaNotice";
 import { ImportDialog } from "@/components/import/ImportDialog";
+import { GuideBanner } from "@/components/guide/GuideBanner";
 import { AssistantPanel } from "@/components/assistant/AssistantPanel";
 import { useFlowStore } from "@/lib/flow-store";
 import { useWalletFamily } from "@/lib/auth-store";
@@ -50,6 +51,7 @@ function Workspace() {
         />
 
         <div className="flex-1 flex flex-col min-w-0">
+          <GuideBanner />
           <TopBar
             onOpenPalette={() => setPaletteMobileOpen(true)}
             onOpenAssistant={() => setAssistantMobileOpen(true)}

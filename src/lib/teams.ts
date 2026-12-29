@@ -12,6 +12,7 @@ export interface TeamDetail {
   you: string;
   members: { member: string; role: TeamRole; addedAt: number }[];
   items: TeamItem[];
+  activity: { at: number; actor: string; text: string }[];
   invites: { code: string; role: TeamRole; expiresAt: number }[];
   limits: TeamList["limits"];
 }

@@ -347,4 +347,220 @@ pub enum TipError {
 }
 `,
   },
+  {
+    key: "sol-escrow",
+    title: "Escrow with Arbiter",
+    description: "A buyer locks SOL for a seller; a named arbiter releases it to the seller or refunds the buyer, and the buyer can reclaim after a deadline",
+    code: `use anchor_lang::prelude::*;
+
+declare_id!("Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS");
+
+#[program]
+pub mod escrow {
+    use super::*;
+
+    pub fn create(ctx: Context<Create>, taker: Pubkey, arbiter: Pubkey, amount: u64, expires_at: i64) -> Result<()> {
+        require!(amount > 0, EscrowError::ZeroAmount);
+        require!(expires_at > Clock::get()?.unix_timestamp, EscrowError::DeadlineInPast);
+        let cpi = anchor_lang::system_program::Transfer {
+            from: ctx.accounts.maker.to_account_info(),
+            to: ctx.accounts.escrow.to_account_info(),
+        };
+        anchor_lang::system_program::transfer(
+            CpiContext::new(ctx.accounts.system_program.to_account_info(), cpi),
+            amount,
+        )?;
+        let e = &mut ctx.accounts.escrow;
+        e.maker = ctx.accounts.maker.key();
+        e.taker = taker;
+        e.arbiter = arbiter;
+        e.amount = amount;
+        e.expires_at = expires_at;
+        e.bump = ctx.bumps.escrow;
+        Ok(())
+    }
+
+    /// The arbiter decides the seller has earned it.
+    pub fn release(ctx: Context<Release>) -> Result<()> {
+        let amount = ctx.accounts.escrow.amount;
+        **ctx.accounts.escrow.to_account_info().try_borrow_mut_lamports()? -= amount;
+        **ctx.accounts.taker.to_account_info().try_borrow_mut_lamports()? += amount;
+        Ok(())
+    }
+
+    /// The arbiter sends the money back to the buyer.
+    pub fn refund(ctx: Context<Refund>) -> Result<()> {
+        let amount = ctx.accounts.escrow.amount;
+        **ctx.accounts.escrow.to_account_info().try_borrow_mut_lamports()? -= amount;
+        **ctx.accounts.maker.to_account_info().try_borrow_mut_lamports()? += amount;
+        Ok(())
+    }
+
+    /// If nobody decided by the deadline, the buyer can take it back.
+    pub fn reclaim(ctx: Context<Reclaim>) -> Result<()> {
+        require!(Clock::get()?.unix_timestamp >= ctx.accounts.escrow.expires_at, EscrowError::NotExpired);
+        let amount = ctx.accounts.escrow.amount;
+        **ctx.accounts.escrow.to_account_info().try_borrow_mut_lamports()? -= amount;
+        **ctx.accounts.maker.to_account_info().try_borrow_mut_lamports()? += amount;
+        Ok(())
+    }
+}
+
+#[derive(Accounts)]
+#[instruction(taker: Pubkey)]
+pub struct Create<'info> {
+    #[account(mut)]
+    pub maker: Signer<'info>,
+    #[account(init, payer = maker, space = 8 + Deal::INIT_SPACE, seeds = [b"escrow", maker.key().as_ref(), taker.as_ref()], bump)]
+    pub escrow: Account<'info, Deal>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct Release<'info> {
+    pub arbiter: Signer<'info>,
+    /// CHECK: receives the funds; the address must be the taker recorded in the deal
+    #[account(mut, address = escrow.taker)]
+    pub taker: UncheckedAccount<'info>,
+    /// CHECK: gets the leftover rent when the deal closes; must be the maker recorded in the deal
+    #[account(mut, address = escrow.maker)]
+    pub maker: UncheckedAccount<'info>,
+    #[account(mut, close = maker, has_one = arbiter)]
+    pub escrow: Account<'info, Deal>,
+}
+
+#[derive(Accounts)]
+pub struct Refund<'info> {
+    pub arbiter: Signer<'info>,
+    /// CHECK: gets the refund and the leftover rent; must be the maker recorded in the deal
+    #[account(mut, address = escrow.maker)]
+    pub maker: UncheckedAccount<'info>,
+    #[account(mut, close = maker, has_one = arbiter)]
+    pub escrow: Account<'info, Deal>,
+}
+
+#[derive(Accounts)]
+pub struct Reclaim<'info> {
+    #[account(mut)]
+    pub maker: Signer<'info>,
+    #[account(mut, close = maker, has_one = maker)]
+    pub escrow: Account<'info, Deal>,
+}
+
+#[account]
+#[derive(InitSpace)]
+pub struct Deal {
+    pub maker: Pubkey,
+    pub taker: Pubkey,
+    pub arbiter: Pubkey,
+    pub amount: u64,
+    pub expires_at: i64,
+    pub bump: u8,
+}
+
+#[error_code]
+pub enum EscrowError {
+    #[msg("The amount must be more than zero")]
+    ZeroAmount,
+    #[msg("The deadline must be in the future")]
+    DeadlineInPast,
+    #[msg("The deadline has not passed yet")]
+    NotExpired,
+}
+`,
+  },
+  {
+    key: "sol-time-vault",
+    title: "Time-Locked Vault",
+    description: "Lock SOL for yourself until a date you choose; extend the lock any time, withdraw only after it ends",
+    code: `use anchor_lang::prelude::*;
+
+declare_id!("Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS");
+
+#[program]
+pub mod time_vault {
+    use super::*;
+
+    pub fn lock(ctx: Context<Lock>, amount: u64, unlock_at: i64) -> Result<()> {
+        require!(amount > 0, VaultError::ZeroAmount);
+        require!(unlock_at > Clock::get()?.unix_timestamp, VaultError::UnlockInPast);
+        let cpi = anchor_lang::system_program::Transfer {
+            from: ctx.accounts.owner.to_account_info(),
+            to: ctx.accounts.vault.to_account_info(),
+        };
+        anchor_lang::system_program::transfer(
+            CpiContext::new(ctx.accounts.system_program.to_account_info(), cpi),
+            amount,
+        )?;
+        let v = &mut ctx.accounts.vault;
+        v.owner = ctx.accounts.owner.key();
+        v.amount = amount;
+        v.unlock_at = unlock_at;
+        v.bump = ctx.bumps.vault;
+        Ok(())
+    }
+
+    /// Only ever later: the lock can be made longer, never shorter.
+    pub fn extend(ctx: Context<Manage>, new_unlock_at: i64) -> Result<()> {
+        let v = &mut ctx.accounts.vault;
+        require!(new_unlock_at > v.unlock_at, VaultError::CannotShorten);
+        v.unlock_at = new_unlock_at;
+        Ok(())
+    }
+
+    pub fn withdraw(ctx: Context<Withdraw>) -> Result<()> {
+        require!(Clock::get()?.unix_timestamp >= ctx.accounts.vault.unlock_at, VaultError::StillLocked);
+        let amount = ctx.accounts.vault.amount;
+        **ctx.accounts.vault.to_account_info().try_borrow_mut_lamports()? -= amount;
+        **ctx.accounts.owner.to_account_info().try_borrow_mut_lamports()? += amount;
+        Ok(())
+    }
+}
+
+#[derive(Accounts)]
+pub struct Lock<'info> {
+    #[account(mut)]
+    pub owner: Signer<'info>,
+    #[account(init, payer = owner, space = 8 + Vault::INIT_SPACE, seeds = [b"vault", owner.key().as_ref()], bump)]
+    pub vault: Account<'info, Vault>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct Manage<'info> {
+    pub owner: Signer<'info>,
+    #[account(mut, seeds = [b"vault", owner.key().as_ref()], bump = vault.bump, has_one = owner)]
+    pub vault: Account<'info, Vault>,
+}
+
+#[derive(Accounts)]
+pub struct Withdraw<'info> {
+    #[account(mut)]
+    pub owner: Signer<'info>,
+    #[account(mut, close = owner, seeds = [b"vault", owner.key().as_ref()], bump = vault.bump, has_one = owner)]
+    pub vault: Account<'info, Vault>,
+}
+
+#[account]
+#[derive(InitSpace)]
+pub struct Vault {
+    pub owner: Pubkey,
+    pub amount: u64,
+    pub unlock_at: i64,
+    pub bump: u8,
+}
+
+#[error_code]
+pub enum VaultError {
+    #[msg("The amount must be more than zero")]
+    ZeroAmount,
+    #[msg("The unlock time must be in the future")]
+    UnlockInPast,
+    #[msg("A lock can only be made longer")]
+    CannotShorten,
+    #[msg("The vault is still locked")]
+    StillLocked,
+}
+`,
+  },
 ];

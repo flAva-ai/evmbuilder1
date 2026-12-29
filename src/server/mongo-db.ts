@@ -1,5 +1,5 @@
 import { MongoClient, type Collection } from "mongodb";
-import type { AlertDoc, DeploymentDoc, MonitorDoc, BillingUpdate, EventDoc, FlowDb, FlowDoc, NonceDoc, Plan, UsageDoc, UsageRow, UserDoc, TeamDoc, TeamMemberDoc, TeamInviteDoc, TeamItemDoc, TeamItemSummary } from "./flow-db";
+import type { AlertDoc, DeploymentDoc, MonitorDoc, BillingUpdate, EventDoc, FlowDb, FlowDoc, NonceDoc, Plan, UsageDoc, UsageRow, UserDoc, TeamDoc, TeamMemberDoc, TeamInviteDoc, TeamItemDoc, TeamItemSummary, TeamEventDoc } from "./flow-db";
 import { NONCE_TTL_SECONDS, memoryDbEnabled } from "./config";
 import { MemoryFlowDb } from "./memory-db";
 import { HttpError } from "./flows-service";
@@ -44,7 +44,7 @@ export function getDb(): Promise<FlowDb> {
       .connect()
       .then(async () => {
         const d = client.db(process.env.MONGODB_DB || "avalanche_flow_builder");
-        const db = new MongoFlowDb(d.collection<FlowDoc>("flows"), d.collection<NonceDoc>("authNonces"), d.collection<UserDoc>("users"), d.collection<UsageDoc>("usage"), d.collection<EventDoc>("events"), d.collection<MonitorDoc>("monitors"), d.collection<AlertDoc>("alerts"), d.collection<DeploymentDoc>("deployments"), d.collection<TeamDoc>("teams"), d.collection<TeamMemberDoc>("teamMembers"), d.collection<TeamInviteDoc>("teamInvites"), d.collection<TeamItemDoc>("teamItems"));
+        const db = new MongoFlowDb(d.collection<FlowDoc>("flows"), d.collection<NonceDoc>("authNonces"), d.collection<UserDoc>("users"), d.collection<UsageDoc>("usage"), d.collection<EventDoc>("events"), d.collection<MonitorDoc>("monitors"), d.collection<AlertDoc>("alerts"), d.collection<DeploymentDoc>("deployments"), d.collection<TeamDoc>("teams"), d.collection<TeamMemberDoc>("teamMembers"), d.collection<TeamInviteDoc>("teamInvites"), d.collection<TeamItemDoc>("teamItems"), d.collection<TeamEventDoc>("teamEvents"));
         await db.ensureIndexes();
         return db;
       })
@@ -72,6 +72,7 @@ export class MongoFlowDb implements FlowDb {
     private teamMembers: Collection<TeamMemberDoc>,
     private teamInvites: Collection<TeamInviteDoc>,
     private teamItems: Collection<TeamItemDoc>,
+    private teamEvents: Collection<TeamEventDoc>,
   ) {}
 
   async ensureIndexes() {
@@ -94,6 +95,7 @@ export class MongoFlowDb implements FlowDb {
     await this.teamInvites.createIndex({ teamId: 1 });
     await this.teamItems.createIndex({ teamId: 1, createdAt: -1 });
     await this.teams.createIndex({ createdBy: 1 });
+    await this.teamEvents.createIndex({ teamId: 1, at: -1 });
   }
 
   async listFlows(owner: string) {
@@ -287,7 +289,7 @@ export class MongoFlowDb implements FlowDb {
     return this.teams.findOne({ _id: id });
   }
   async deleteTeam(id: string) {
-    await Promise.all([this.teamMembers.deleteMany({ teamId: id }), this.teamInvites.deleteMany({ teamId: id }), this.teamItems.deleteMany({ teamId: id })]);
+    await Promise.all([this.teamMembers.deleteMany({ teamId: id }), this.teamInvites.deleteMany({ teamId: id }), this.teamItems.deleteMany({ teamId: id }), this.teamEvents.deleteMany({ teamId: id })]);
     await this.teams.deleteOne({ _id: id });
   }
   async listMemberships(member: string) {
@@ -324,6 +326,14 @@ export class MongoFlowDb implements FlowDb {
   }
   async deleteInvite(teamId: string, code: string) {
     return (await this.teamInvites.deleteOne({ _id: code, teamId })).deletedCount === 1;
+  }
+  async addTeamEvent(doc: TeamEventDoc) {
+    await this.teamEvents.insertOne(doc);
+    const old = await this.teamEvents.find({ teamId: doc.teamId }, { projection: { _id: 1 } }).sort({ at: -1 }).skip(200).limit(50).toArray();
+    if (old.length) await this.teamEvents.deleteMany({ _id: { $in: old.map((o) => o._id) } });
+  }
+  listTeamEvents(teamId: string, limit: number) {
+    return this.teamEvents.find({ teamId }).sort({ at: -1 }).limit(limit).toArray();
   }
   async insertItem(doc: TeamItemDoc) {
     await this.teamItems.insertOne(doc);
