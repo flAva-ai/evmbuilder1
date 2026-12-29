@@ -44,6 +44,7 @@ export function GuideView() {
         <div>
           <h1 className="text-[20px] font-semibold">Getting started with Flava</h1>
           <p className="text-[13px] text-[var(--text-secondary)] mt-1">A walkthrough of every tool, for people who have never used it. Tick a step when you have tried it; your progress stays in this browser.</p>
+          <p className="text-[12.5px] text-[var(--text-secondary)] mt-2">Prefer to learn by doing? <Link href="/?tour=evm" className="text-[var(--accent-signal)] hover:underline" data-testid="guide-tour-evm">Take the interactive tour for an EVM contract</Link> or <Link href="/?tour=solana" className="text-[var(--accent-signal)] hover:underline" data-testid="guide-tour-solana">for a Solana program</Link>.</p>
           <div className="mt-3 flex items-center gap-2 flex-wrap">
             <span className="text-[12px] text-[var(--text-secondary)]" data-testid="guide-progress">{count} of {GUIDE_STEP_COUNT} tried</span>
             <div className="flex-1" />

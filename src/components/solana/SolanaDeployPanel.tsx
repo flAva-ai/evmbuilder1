@@ -281,7 +281,7 @@ export function SolanaDeployPanel({ result, programNodeId }: { result: AnchorRes
   }, [compileOk, so, isUpgrade, keypair, idMismatch, wallet, short]);
 
   return (
-    <div className="h-full overflow-y-auto thin-scroll" data-testid="solana-deploy">
+    <div className="h-full overflow-y-auto thin-scroll" data-testid="solana-deploy" data-tour="deploy-panel">
       <div className="max-w-3xl mx-auto p-4 sm:p-6 space-y-4">
         <SecurityNotice report={lintReport} />
         <header>

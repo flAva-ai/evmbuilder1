@@ -11,6 +11,7 @@ import { CodeView } from "@/components/panels/CodeView";
 import { AuthGate } from "@/components/auth/AuthGate";
 import { QuotaNotice } from "@/components/auth/QuotaNotice";
 import { ImportDialog } from "@/components/import/ImportDialog";
+import { TourFromUrl, TourOverlay } from "@/components/tour/TourOverlay";
 import { GuideBanner } from "@/components/guide/GuideBanner";
 import { AssistantPanel } from "@/components/assistant/AssistantPanel";
 import { useFlowStore } from "@/lib/flow-store";
@@ -58,7 +59,7 @@ function Workspace() {
           />
           <ViewTabs value={mainView} onChange={setMainView} hasCodeIssue={hasCodeIssue} />
 
-          <div className="relative flex-1 min-h-0">
+          <div className="relative flex-1 min-h-0" data-tour="canvas">
             {mainView === "canvas" ? (
               <>
                 <FlowCanvas />
@@ -88,9 +89,13 @@ function Builder() {
 
 export default function Home() {
   return (
-    <AuthGate>
-      <Builder />
-      <QuotaNotice />
-    </AuthGate>
+    <>
+      <TourFromUrl />
+      <AuthGate>
+        <Builder />
+        <TourOverlay />
+        <QuotaNotice />
+      </AuthGate>
+    </>
   );
 }

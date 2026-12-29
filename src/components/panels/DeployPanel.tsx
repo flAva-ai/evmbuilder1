@@ -227,7 +227,7 @@ export function DeployPanel({ code, contractName, disabled, onReviewSecurity }: 
   }
 
   return (
-    <div className="max-w-xl space-y-4">
+    <div className="max-w-xl space-y-4" data-tour="deploy-panel">
       <SecurityNotice report={lintReport} onReview={onReviewSecurity} />
       {/* network */}
       <div>

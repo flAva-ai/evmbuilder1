@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import ReactFlow, {
   Background,
   BackgroundVariant,
@@ -60,6 +60,12 @@ export function FlowCanvas() {
 
   const wrapperRef = useRef<HTMLDivElement>(null);
   const instanceRef = useRef<ReactFlowInstance | null>(null);
+  // The guided tour asks for the whole flow to be brought into view as nodes are added.
+  useEffect(() => {
+    const fit = () => instanceRef.current?.fitView({ padding: 0.25, maxZoom: 1, duration: 250 });
+    window.addEventListener("afb:fit-view", fit);
+    return () => window.removeEventListener("afb:fit-view", fit);
+  }, []);
 
   const defaultEdgeOptions = useMemo(() => ({ style: { strokeWidth: 2 } }), []);
 

@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { ReactFlowProvider } from "reactflow";
 import { FileCode2, Rocket, Search, Wallet, Workflow, Wrench } from "lucide-react";
 import { NodePalette } from "@/components/panels/NodePalette";
+import { useTourStore } from "@/lib/tour-store";
 import { GuideBanner } from "@/components/guide/GuideBanner";
 import { TopBar } from "@/components/panels/TopBar";
 import { FlowCanvas } from "@/components/flow/FlowCanvas";
@@ -34,6 +35,9 @@ function EmptyState() {
         </p>
         <button onClick={() => add("sol-program")} className="mt-4 w-full text-[12.5px] font-medium px-4 py-2 rounded-lg bg-[var(--accent-avax)] text-white hover:bg-[var(--accent-avax)]/85">
           Add a Program node
+        </button>
+        <button onClick={() => useTourStore.getState().start("solana")} className="mt-2 w-full text-[12.5px] font-medium px-4 py-2 rounded-lg border border-[var(--accent-signal)]/50 text-[var(--accent-signal)] hover:bg-[var(--accent-signal)]/10" data-testid="empty-tour">
+          New here? Take the 5-minute tour
         </button>
         <div className="mt-4 text-[10.5px] uppercase tracking-wider text-[var(--text-tertiary)]">or start from</div>
         <div className="mt-2 grid grid-cols-2 gap-2">
@@ -68,6 +72,7 @@ export function SolanaWorkspace() {
     <button
       key={v}
       onClick={() => setView(v)}
+      data-tour={`soltab-${v}`}
       aria-pressed={view === v}
       className={`relative flex items-center gap-1.5 text-[11.5px] font-medium px-3 py-1.5 rounded-md transition-colors ${view === v ? "bg-[var(--bg-raised)] text-[var(--text-primary)]" : "text-[var(--text-tertiary)] hover:text-[var(--text-secondary)]"}`}
     >
@@ -98,7 +103,7 @@ export function SolanaWorkspace() {
               {tab("tools", "Tools", <Wrench size={12} />)}
               {tab("wallet", "Wallet & costs", <Wallet size={12} />)}
             </div>
-            <div className="relative flex-1 min-h-0">
+            <div className="relative flex-1 min-h-0" data-tour="canvas">
               {view === "canvas" && (
                 <>
                   <FlowCanvas />

@@ -2,6 +2,7 @@
 
 import { FileInput, Workflow } from "lucide-react";
 import { useFlowStore } from "@/lib/flow-store";
+import { useTourStore } from "@/lib/tour-store";
 import { useImportStore } from "@/lib/import-store";
 import { IMPORT_EXAMPLES } from "@/lib/import-examples";
 import { TEMPLATES } from "@/lib/templates";
@@ -13,8 +14,8 @@ export function EmptyCanvasState() {
   const openImport = useImportStore((s) => s.openDialog);
 
   return (
-    <div className="absolute inset-0 flex items-center justify-center pointer-events-none overflow-y-auto py-8">
-      <div className="text-center max-w-md pointer-events-auto px-4">
+    <div className="absolute inset-0 flex pointer-events-none overflow-y-auto py-8">
+      <div className="text-center max-w-md pointer-events-auto px-4 m-auto">
         <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-[var(--bg-raised)] border border-[var(--border-hairline)] mb-4">
           <Workflow size={20} className="text-[var(--text-tertiary)]" />
         </div>
@@ -26,6 +27,14 @@ export function EmptyCanvasState() {
           Assistant to build for you, bring in Solidity you already have,
           or start from a template:
         </p>
+
+        <button
+          onClick={() => useTourStore.getState().start("evm")}
+          className="mb-3 w-full text-[12.5px] font-medium px-3 py-2 rounded-lg border border-[var(--accent-signal)]/50 text-[var(--accent-signal)] hover:bg-[var(--accent-signal)]/10"
+          data-testid="empty-tour"
+        >
+          New here? Take the 5-minute tour: build and deploy a contract
+        </button>
 
         <div className="rounded-lg border border-[var(--accent-signal)]/30 bg-[var(--accent-signal)]/[0.06] px-3.5 py-3 mb-3 text-left flex items-start gap-3">
           <span className="mt-0.5 flex items-center justify-center w-7 h-7 rounded-md bg-[var(--accent-signal)]/15 text-[var(--accent-signal)] shrink-0">

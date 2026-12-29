@@ -10,6 +10,7 @@ import { useSavedFlowsStore } from "@/lib/saved-flows-store";
 import { TemplateMenuButton } from "./TemplateMenuButton";
 import { FlowsMenu, FlowsToast } from "./FlowsMenu";
 import { WalletButton } from "./WalletButton";
+import { useTourStore } from "@/lib/tour-store";
 import { useWalletFamily } from "@/lib/auth-store";
 import { useSolanaImportStore } from "@/components/solana/SolanaImportDialog";
 
@@ -133,11 +134,12 @@ export function TopBar({ onOpenPalette, onOpenAssistant }: TopBarProps) {
           <FileInput size={12} />
           <span className="hidden sm:inline">Import</span>
         </button>
+        <button onClick={() => useTourStore.getState().start(solana ? "solana" : "evm")} className="hidden md:inline-flex text-[11.5px] font-medium px-2.5 py-1.5 rounded-md border border-[var(--accent-signal)]/40 text-[var(--accent-signal)] hover:bg-[var(--accent-signal)]/10" data-testid="tour-start">Tour</button>
         <a href="/guide" className="hidden md:inline-flex text-[11.5px] font-medium px-2.5 py-1.5 rounded-md border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]" data-testid="guide-link">Guide</a>
         <FlowsMenu />
         <TemplateMenuButton compactLabel />
         <ThemeToggle compact />
-        {!solana && <WalletButton />}
+        {!solana && <span data-tour="wallet" className="inline-flex"><WalletButton /></span>}
         {!solana && <button
           onClick={onOpenAssistant}
           className="lg:hidden flex items-center justify-center w-8 h-8 rounded-md border border-[var(--border-hairline)] text-[var(--accent-signal)] hover:border-[var(--accent-signal)] shrink-0"

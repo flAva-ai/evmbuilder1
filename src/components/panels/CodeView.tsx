@@ -188,7 +188,7 @@ export function CodeView() {
   const pickerShown = compiled.contracts.filter((c) => c.deployable).length > 1;
 
   return (
-    <div className="h-full flex flex-col min-h-0">
+    <div className="h-full flex flex-col min-h-0" data-tour="code-view">
       {/* header */}
       <div className="min-h-11 shrink-0 flex items-center justify-between gap-2 px-3 sm:px-4 border-b border-[var(--border-hairline)] flex-wrap py-1.5">
         <div className="flex items-center gap-1 overflow-x-auto thin-scroll">
@@ -197,6 +197,7 @@ export function CodeView() {
               key={t}
               onClick={() => setTab(t)}
               data-testid={`code-tab-${t}`}
+              data-tour={`codetab-${t}`}
               className={`relative shrink-0 text-[11.5px] font-medium px-3 py-1.5 rounded-md capitalize transition-colors ${
                 tab === t
                   ? "bg-[var(--bg-raised)] text-[var(--text-primary)]"

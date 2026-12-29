@@ -27,6 +27,7 @@ This file is meant for the GitHub repo: milestones in the order they shipped, th
 | 15 | Per-deployment dashboard, Team workspaces |
 | 16 | Cloud Anchor builds via a self-hosted builder (`builder/`) |
 | 17 | One-click Watch on the dashboard, team activity log, Linea and Scroll, escrow and time-vault Solana templates, `/guide` first-time walkthrough |
+| 18 | Interactive guided tour on the canvas: build and deploy a first contract (EVM) or program (Solana), with spotlight and "Do it for me" |
 
 ## Tool status
 
@@ -78,6 +79,7 @@ Legend: **Tested** = automated test passes. **Mock only** = tested against a sta
 | Deployment dashboard (incl. Watch) | Tested |
 | Team workspaces (incl. activity log) | Tested |
 | First-time guide (/guide) | Tested |
+| Guided tour on the canvas (EVM and Solana) | Tested | By hand and by assist; stops at the wallet and the deploy button (it never sends a transaction) |
 | Light/dark theme | Tested |
 
 ## Before announcing

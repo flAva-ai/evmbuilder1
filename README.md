@@ -474,6 +474,17 @@ What is shared are **copies**: a flow (Flows menu → "Share a copy with a team�
 an unsaved flow) or a deployment record (added to a teammate's dashboard on request). Personal flows are never
 exposed. A team always keeps at least one admin. People are shown by wallet address (no emails are stored). A **Recent activity** list (latest 200 kept) shows who joined, changed roles, shared or removed things; it never contains invitation codes.
 
+## Guided tour (build and deploy, on the real canvas)
+
+The **Tour** button in the top bar (also the welcome banner, the empty-canvas screen and links on `/guide`) runs an
+interactive walkthrough with a spotlight on the real controls. EVM: add a Contract, Variable and Function, name them,
+connect them, read the Solidity, connect a wallet, simulate and deploy. Solana: add a Program, Instruction and
+Account, connect them, read the Anchor code, then build and deploy to devnet. Each action step waits for the person
+to do it (and moves on by itself) or does it for them with **Do it for me**; Back, Skip and Esc always work.
+Steps live in `src/lib/tour-steps.ts` and point at elements tagged `data-tour="…"`; keep those tags when changing
+the UI (`harness/tour-ui.js` follows the whole tour by hand and by assist). The tour starts from an empty canvas and
+offers to clear it first.
+
 ## First-time walkthrough
 
 `/guide` (also the **Guide** button in the top bar, and a one-time "New here?" banner) walks through every tool in

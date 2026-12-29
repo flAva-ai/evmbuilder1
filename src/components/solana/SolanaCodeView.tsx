@@ -58,7 +58,7 @@ export function SolanaCodeView({ result }: { result: AnchorResult }) {
   }
 
   return (
-    <div className="h-full flex flex-col min-h-0">
+    <div className="h-full flex flex-col min-h-0" data-tour="code-view">
       {(result.errors.length > 0 || result.warnings.length > 0) && (
         <div className="shrink-0 max-h-40 overflow-y-auto thin-scroll border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-2.5 space-y-1" data-testid="solana-issues">
           {result.errors.map((e, i) => (

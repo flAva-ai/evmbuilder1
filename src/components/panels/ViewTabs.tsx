@@ -14,6 +14,7 @@ export function ViewTabs({ value, onChange, hasCodeIssue }: ViewTabsProps) {
   return (
     <div className="h-10 shrink-0 flex items-center gap-1 px-3 sm:px-5 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]">
       <button
+        data-tour="tab-canvas"
         onClick={() => onChange("canvas")}
         className={`flex items-center gap-1.5 text-[11.5px] font-medium px-3 py-1.5 rounded-md transition-colors ${
           value === "canvas"
@@ -25,6 +26,7 @@ export function ViewTabs({ value, onChange, hasCodeIssue }: ViewTabsProps) {
         Canvas
       </button>
       <button
+        data-tour="tab-code"
         onClick={() => onChange("code")}
         className={`relative flex items-center gap-1.5 text-[11.5px] font-medium px-3 py-1.5 rounded-md transition-colors ${
           value === "code"

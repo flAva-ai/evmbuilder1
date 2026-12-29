@@ -150,6 +150,7 @@ export function NodePalette({
       )}
 
       <aside
+        data-tour="palette"
         className={`fixed inset-y-0 left-0 z-50 w-[260px] transition-transform duration-200 ease-out
           lg:static lg:z-auto lg:translate-x-0 lg:transition-[width] lg:shrink-0
           ${mobileOpen ? "translate-x-0" : "-translate-x-full"}
@@ -196,6 +197,7 @@ export function NodePalette({
             {PALETTE_ITEMS.map((item) => (
               <div
                 key={item.type}
+                data-tour={`palette-${item.type}`}
                 draggable
                 onDragStart={(e) => onDragStart(e, item.type)}
                 onClick={() => handleTapAdd(item.type)}
@@ -212,6 +214,7 @@ export function NodePalette({
             {PALETTE_ITEMS.map((item) => (
               <div
                 key={item.type}
+                data-tour={`palette-${item.type}`}
                 draggable
                 onDragStart={(e) => onDragStart(e, item.type)}
                 onClick={() => handleTapAdd(item.type)}
