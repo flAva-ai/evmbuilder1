@@ -8,11 +8,13 @@ import { connectSolana, detectSolanaWallet, signSolanaMessage, toBase64 } from "
 
 export type WalletFamily = "evm" | "solana";
 
-/** The account key the server reports: "0x…" for EVM, "sol:…" for Solana. */
+/** The account key the server reports: "0x…" for EVM, "sol:…" for Solana, "mail:…" for an email account (which picks its chain type on the start screen). */
 export function familyOf(address: string | null): WalletFamily | null {
-  return !address ? null : address.startsWith("sol:") ? "solana" : "evm";
+  return !address || address.startsWith("mail:") ? null : address.startsWith("sol:") ? "solana" : "evm";
 }
+export const isEmailAccount = (address: string | null) => !!address && address.startsWith("mail:");
 export function displayAddress(address: string): string {
+  if (address.startsWith("mail:")) return address.slice(5);
   const a = address.startsWith("sol:") ? address.slice(4) : address;
   return `${a.slice(0, 4 + (address.startsWith("sol:") ? 0 : 2))}…${a.slice(-4)}`;
 }
@@ -35,8 +37,14 @@ interface AuthState {
   signOut: () => Promise<void>;
   /** A server call said the session is gone: go back to the sign-in screen, keeping the canvas. */
   sessionEnded: () => void;
-  /** Set when the signed-in account is listed in ADMIN_ACCOUNTS on the server. */
+  /** Set when the signed-in account is an admin (listed in ADMIN_ACCOUNTS, or made one from /admin). */
   admin: boolean;
+  /** Whether the server can send sign-in links by email. */
+  emailSignIn: boolean;
+  /** Asks for a sign-in link. Returns a dev-only link when the server shows it instead of sending it. */
+  emailStart: (email: string) => Promise<{ ok: boolean; devLink?: string }>;
+  /** Spends the token from a sign-in link. */
+  emailVerify: (token: string) => Promise<boolean>;
 }
 
 async function postJson<T>(url: string, body?: unknown): Promise<T> {
@@ -79,6 +87,34 @@ export const useAuthStore = create<AuthState>((set, get) => {
   return {
     configured: false,
     admin: false,
+    emailSignIn: false,
+    emailStart: async (email) => {
+      set({ busy: true, error: null });
+      try {
+        const out = await postJson<{ devLink?: string }>("/api/auth/email/start", { email });
+        return { ok: true, devLink: out.devLink };
+      } catch (e) {
+        set({ error: e instanceof Error ? e.message : "Couldn't send the link." });
+        return { ok: false };
+      } finally {
+        set({ busy: false });
+      }
+    },
+    emailVerify: async (token) => {
+      set({ busy: true, error: null });
+      try {
+        const out = await postJson<{ address: string }>("/api/auth/email/verify", { token });
+        apply(out.address);
+        const s = (await (await fetch("/api/auth/session", { cache: "no-store" })).json().catch(() => ({}))) as { admin?: boolean };
+        set({ admin: !!s.admin });
+        return true;
+      } catch (e) {
+        set({ error: e instanceof Error ? e.message : "That sign-in link didn't work." });
+        return false;
+      } finally {
+        set({ busy: false });
+      }
+    },
     address: null,
     busy: false,
     ready: false,
@@ -99,8 +135,8 @@ export const useAuthStore = create<AuthState>((set, get) => {
         inited = (async () => {
           try {
             const res = await fetch("/api/auth/session", { cache: "no-store" });
-            const j = (await res.json()) as { configured: boolean; address: string | null; admin?: boolean };
-            set({ configured: j.configured, admin: !!j.admin });
+            const j = (await res.json()) as { configured: boolean; address: string | null; admin?: boolean; suspended?: boolean; emailSignIn?: boolean };
+            set({ configured: j.configured, admin: !!j.admin, emailSignIn: !!j.emailSignIn, ...(j.suspended ? { error: "This account has been suspended." } : {}) });
             apply(j.address);
             try {
               const f = window.localStorage.getItem(FAMILY_KEY);
@@ -195,5 +231,5 @@ export function useWalletFamily(): WalletFamily | null {
   const configured = useAuthStore((s) => s.configured);
   const address = useAuthStore((s) => s.address);
   const chosen = useAuthStore((s) => s.chosenFamily);
-  return configured ? familyOf(address) : chosen;
+  return configured ? familyOf(address) ?? (isEmailAccount(address) ? chosen : null) : chosen;
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { AdSlot } from "@/components/ads/AdSlot";
 import { useState } from "react";
 import { EvmDocs } from "./EvmDocs";
 import { EvmGas } from "./EvmGas";
@@ -59,6 +60,8 @@ export function EvmTools({ code, contractName, blocked }: { code: string; contra
       {tab === "dapp" && <EvmDapp code={code} contractName={contractName} />}
       {tab === "github" && <EvmGithub code={code} contractName={contractName} />}
       {tab === "verify" && <EvmVerify code={code} contractName={contractName} />}
+      {/* Only on tabs that never ask for a signature. */}
+      {!blocked && ["tests", "docs", "gas", "storage", "dapp", "github", "verify"].includes(tab) && <AdSlot placement="after-action" afterAction />}
     </div>
   );
 }

@@ -1,10 +1,11 @@
 "use client";
 
+import { useChainsVersion } from "@/lib/site-store";
 import { useMemo, useState } from "react";
 import { Globe2 } from "lucide-react";
 import { guardedFetch } from "@/lib/api-client";
 import { trackDeploy } from "@/lib/analytics";
-import { CHAINS } from "@/lib/chains";
+import { enabledChains } from "@/lib/chains";
 import { parseArgValue } from "@/lib/evm/args";
 import { CREATE2_FACTORY, create2Warnings, factoryCalldata, initCodeFor, isInitSizeOk, normalizeSalt, predictCreate2, probeChain, type ChainProbe } from "@/lib/evm/create2";
 import { explorerUrl, getViemPublicClient, getViemWalletClient, resolveNetwork, useWalletStore } from "@/lib/wallet-store";
@@ -17,8 +18,9 @@ interface Compiled {
 type Status = { state: "idle" | "working" | "done" | "skipped" | "error"; text?: string; hash?: string };
 
 export function EvmMultichain({ code, contractName }: { code: string; contractName: string }) {
+  useChainsVersion();
   const { address: wallet, connect, customNetworks, switchNetwork } = useWalletStore();
-  const nets = useMemo(() => [...CHAINS.map((c) => resolveNetwork(c.key, [])), ...customNetworks], [customNetworks]);
+  const nets = useMemo(() => [...enabledChains().map((c) => resolveNetwork(c.key, [])), ...customNetworks], [customNetworks]);
   const [salt, setSalt] = useState("flava-v1");
   const [args, setArgs] = useState<Record<string, string>>({});
   const [compiled, setCompiled] = useState<Compiled | null>(null);

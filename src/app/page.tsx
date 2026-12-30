@@ -9,6 +9,7 @@ import { EmptyCanvasState } from "@/components/flow/EmptyCanvasState";
 import { ViewTabs, type MainView } from "@/components/panels/ViewTabs";
 import { CodeView } from "@/components/panels/CodeView";
 import { AuthGate } from "@/components/auth/AuthGate";
+import { EmailLinkHandler } from "@/components/auth/EmailLinkHandler";
 import { QuotaNotice } from "@/components/auth/QuotaNotice";
 import { ImportDialog } from "@/components/import/ImportDialog";
 import { TourFromUrl, TourOverlay } from "@/components/tour/TourOverlay";
@@ -90,6 +91,7 @@ function Builder() {
 export default function Home() {
   return (
     <>
+      <EmailLinkHandler />
       <TourFromUrl />
       <AuthGate>
         <Builder />

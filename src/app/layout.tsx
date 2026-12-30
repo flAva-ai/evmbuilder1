@@ -1,6 +1,12 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { PageviewTracker } from "@/components/PageviewTracker";
+import { SiteBanner } from "@/components/SiteBanner";
+import { FeedbackDialog } from "@/components/FeedbackDialog";
+<<<<<<< HEAD
+import { AdInterstitial } from "@/components/ads/AdInterstitial";
+=======
+>>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
 
 export const metadata: Metadata = {
   title: "Avalanche AI Flow Builder",
@@ -25,6 +31,12 @@ export default function RootLayout({
       </head>
       <body className="min-h-full flex flex-col bg-[var(--bg-void)] text-[var(--text-primary)]">
         <PageviewTracker />
+        <SiteBanner />
+        <FeedbackDialog />
+<<<<<<< HEAD
+        <AdInterstitial />
+=======
+>>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
         {children}
       </body>
     </html>

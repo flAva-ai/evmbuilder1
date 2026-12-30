@@ -8,6 +8,7 @@ import { SolanaRpcError } from "./helius";
 import { allow } from "./rate-limit";
 import { checkQuota, recordUsage } from "./usage-service";
 import { isAdmin, type Feature } from "./plans";
+import { loadSettings } from "./settings";
 
 export function jsonError(e: unknown) {
   if (e instanceof SolanaRpcError) return NextResponse.json({ error: e.message }, { status: e.status });
@@ -46,6 +47,19 @@ export function currentUser(req: NextRequest): string | null {
   return readSessionToken(req.cookies.get(COOKIE_NAME)?.value);
 }
 
+/**
+ * Checks that apply to every signed-in request: a suspended account is refused, and while the site is in
+ * maintenance mode everyone but admins gets a 503. Also loads the admin's settings (chain overrides) for this process.
+ * Returns whether the account is an admin.
+ */
+export async function gate(db: FlowDb, owner: string): Promise<boolean> {
+  const [settings, user] = await Promise.all([loadSettings(db), db.getUser(owner)]);
+  const admin = isAdmin(owner) || (!!user?.admin && !user.suspended);
+  if (user?.suspended && !isAdmin(owner)) throw new HttpError(403, "This account has been suspended.", "suspended");
+  if (settings.site.maintenance && !admin) throw new HttpError(503, "Flava is down for maintenance. Please try again soon.", "maintenance");
+  return admin;
+}
+
 /** Runs a handler for a signed-in user with the database connected. */
 export async function withUser(req: NextRequest, fn: (db: FlowDb, owner: string) => Promise<NextResponse>) {
   try {
@@ -53,7 +67,9 @@ export async function withUser(req: NextRequest, fn: (db: FlowDb, owner: string)
     requireConfigured();
     const owner = currentUser(req);
     if (!owner) throw new HttpError(401, "Sign in to use saved flows in your account.", "signin_required");
-    return await fn(await getDb(), owner);
+    const db = await getDb();
+    await gate(db, owner);
+    return await fn(db, owner);
   } catch (e) {
     return jsonError(e);
   }
@@ -77,6 +93,7 @@ export async function withMetered(req: NextRequest, feature: Feature, fn: (u: { 
     const owner = currentUser(req);
     if (!owner) throw new HttpError(401, "Sign in with your wallet to use this.", "signin_required");
     const db = await getDb();
+    await gate(db, owner);
     await checkQuota(db, owner, feature);
     const t0 = Date.now();
     const meta: UsageMeta = {};
@@ -101,8 +118,9 @@ export async function withAdmin(req: NextRequest, fn: (db: FlowDb, owner: string
     requireConfigured();
     const owner = currentUser(req);
     if (!owner) throw new HttpError(401, "Sign in first.", "signin_required");
-    if (!isAdmin(owner)) throw new HttpError(403, "This account isn't an admin.");
-    return await fn(await getDb(), owner);
+    const db = await getDb();
+    if (!(await gate(db, owner))) throw new HttpError(403, "This account isn't an admin.");
+    return await fn(db, owner);
   } catch (e) {
     return jsonError(e);
   }
@@ -132,15 +150,17 @@ export async function withSolana(
     if (accountsConfigured()) {
       const owner = currentUser(req);
       if (!owner) throw new HttpError(401, "Sign in with a Solana wallet to use this.", "signin_required");
-      if (!owner.startsWith("sol:")) throw new HttpError(403, "These tools are for Solana accounts.");
+      // Wallet and email accounts can use the Solana tools; an EVM wallet account can't.
+      if (!owner.startsWith("sol:") && !owner.startsWith("mail:")) throw new HttpError(403, "These tools are for Solana accounts.");
       if (!allow(`sol:${owner}${opts.limits ? ":bulk" : ""}`, opts.limits?.account ?? 60, 60_000)) throw new HttpError(429, "Too many requests. Wait a minute and try again.");
       const db = await getDb();
+      await gate(db, owner);
       if (opts.feature) await checkQuota(db, owner, opts.feature);
       const t0 = Date.now();
       const log = async (feature: Feature, status = 200) => recordUsage(db, owner, feature, status, 0);
       let res: NextResponse;
       try {
-        res = await fn({ owner, address: owner.slice(4), log });
+        res = await fn({ owner, address: owner.startsWith("sol:") ? owner.slice(4) : null, log });
       } catch (e) {
         if (opts.feature) await recordUsage(db, owner, opts.feature, e instanceof HttpError ? e.status : e instanceof SolanaRpcError ? e.status : 500, Date.now() - t0);
         throw e;

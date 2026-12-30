@@ -1,5 +1,6 @@
 "use client";
 
+import { AdSlot } from "@/components/ads/AdSlot";
 import { useMemo, useRef, useState } from "react";
 import { Download, Upload } from "lucide-react";
 import type { AnchorResult } from "@/lib/solana/anchor-compiler";
@@ -155,6 +156,7 @@ export function SolanaTools({ result }: { result: AnchorResult }) {
         {tab === "token" && <SolanaToken />}
         {tab === "dapp" && <SolanaDapp result={result} />}
         {tab === "github" && <SolanaGithub result={result} />}
+        {["tests", "size", "dapp", "github"].includes(tab) && <AdSlot placement="after-action" afterAction />}
       </div>
     </div>
   );

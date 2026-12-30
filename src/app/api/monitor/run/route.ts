@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { jsonError, requireConfigured } from "@/server/http";
 import { getDb } from "@/server/mongo-db";
 import { runDueMonitors } from "@/server/monitor";
+import { loadSettings } from "@/server/settings";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -25,7 +26,9 @@ async function run(req: NextRequest) {
   try {
     if (!authorised(req)) return NextResponse.json({ error: "Not authorised." }, { status: 401 });
     requireConfigured();
-    return NextResponse.json(await runDueMonitors(await getDb()));
+    const db = await getDb();
+    await loadSettings(db); // applies the admin's chain RPC overrides to this run
+    return NextResponse.json(await runDueMonitors(db));
   } catch (e) {
     return jsonError(e);
   }

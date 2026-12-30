@@ -1,5 +1,9 @@
 import { MongoClient, type Collection } from "mongodb";
-import type { AlertDoc, DeploymentDoc, MonitorDoc, BillingUpdate, EventDoc, FlowDb, FlowDoc, NonceDoc, Plan, UsageDoc, UsageRow, UserDoc, TeamDoc, TeamMemberDoc, TeamInviteDoc, TeamItemDoc, TeamItemSummary, TeamEventDoc } from "./flow-db";
+<<<<<<< HEAD
+import type { AlertDoc, DeploymentDoc, MonitorDoc, BillingUpdate, EventDoc, FlowDb, FlowDoc, NonceDoc, Plan, UsageDoc, UsageRow, UserDoc, TeamDoc, TeamMemberDoc, TeamInviteDoc, TeamItemDoc, TeamItemSummary, TeamEventDoc, SettingsDoc, CodeDoc, FeedbackDoc, AdDoc } from "./flow-db";
+=======
+import type { AlertDoc, DeploymentDoc, MonitorDoc, BillingUpdate, EventDoc, FlowDb, FlowDoc, NonceDoc, Plan, UsageDoc, UsageRow, UserDoc, TeamDoc, TeamMemberDoc, TeamInviteDoc, TeamItemDoc, TeamItemSummary, TeamEventDoc, SettingsDoc, CodeDoc, FeedbackDoc } from "./flow-db";
+>>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
 import { NONCE_TTL_SECONDS, memoryDbEnabled } from "./config";
 import { MemoryFlowDb } from "./memory-db";
 import { HttpError } from "./flows-service";
@@ -44,7 +48,11 @@ export function getDb(): Promise<FlowDb> {
       .connect()
       .then(async () => {
         const d = client.db(process.env.MONGODB_DB || "avalanche_flow_builder");
-        const db = new MongoFlowDb(d.collection<FlowDoc>("flows"), d.collection<NonceDoc>("authNonces"), d.collection<UserDoc>("users"), d.collection<UsageDoc>("usage"), d.collection<EventDoc>("events"), d.collection<MonitorDoc>("monitors"), d.collection<AlertDoc>("alerts"), d.collection<DeploymentDoc>("deployments"), d.collection<TeamDoc>("teams"), d.collection<TeamMemberDoc>("teamMembers"), d.collection<TeamInviteDoc>("teamInvites"), d.collection<TeamItemDoc>("teamItems"), d.collection<TeamEventDoc>("teamEvents"));
+<<<<<<< HEAD
+        const db = new MongoFlowDb(d.collection<FlowDoc>("flows"), d.collection<NonceDoc>("authNonces"), d.collection<UserDoc>("users"), d.collection<UsageDoc>("usage"), d.collection<EventDoc>("events"), d.collection<MonitorDoc>("monitors"), d.collection<AlertDoc>("alerts"), d.collection<DeploymentDoc>("deployments"), d.collection<TeamDoc>("teams"), d.collection<TeamMemberDoc>("teamMembers"), d.collection<TeamInviteDoc>("teamInvites"), d.collection<TeamItemDoc>("teamItems"), d.collection<TeamEventDoc>("teamEvents"), d.collection<SettingsDoc>("settings"), d.collection<CodeDoc>("proCodes"), d.collection<FeedbackDoc>("feedback"), d.collection<AdDoc>("ads"));
+=======
+        const db = new MongoFlowDb(d.collection<FlowDoc>("flows"), d.collection<NonceDoc>("authNonces"), d.collection<UserDoc>("users"), d.collection<UsageDoc>("usage"), d.collection<EventDoc>("events"), d.collection<MonitorDoc>("monitors"), d.collection<AlertDoc>("alerts"), d.collection<DeploymentDoc>("deployments"), d.collection<TeamDoc>("teams"), d.collection<TeamMemberDoc>("teamMembers"), d.collection<TeamInviteDoc>("teamInvites"), d.collection<TeamItemDoc>("teamItems"), d.collection<TeamEventDoc>("teamEvents"), d.collection<SettingsDoc>("settings"), d.collection<CodeDoc>("proCodes"), d.collection<FeedbackDoc>("feedback"));
+>>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
         await db.ensureIndexes();
         return db;
       })
@@ -73,6 +81,13 @@ export class MongoFlowDb implements FlowDb {
     private teamInvites: Collection<TeamInviteDoc>,
     private teamItems: Collection<TeamItemDoc>,
     private teamEvents: Collection<TeamEventDoc>,
+    private settings: Collection<SettingsDoc>,
+    private codes: Collection<CodeDoc>,
+    private feedback: Collection<FeedbackDoc>,
+<<<<<<< HEAD
+    private ads: Collection<AdDoc>,
+=======
+>>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
   ) {}
 
   async ensureIndexes() {
@@ -96,6 +111,7 @@ export class MongoFlowDb implements FlowDb {
     await this.teamItems.createIndex({ teamId: 1, createdAt: -1 });
     await this.teams.createIndex({ createdBy: 1 });
     await this.teamEvents.createIndex({ teamId: 1, at: -1 });
+    await this.feedback.createIndex({ createdAt: -1 });
   }
 
   async listFlows(owner: string) {
@@ -138,11 +154,12 @@ export class MongoFlowDb implements FlowDb {
 
   async upsertUser(owner: string, now: number, login: boolean) {
     const solana = owner.startsWith("sol:");
+    const mail = owner.startsWith("mail:");
     const set = login ? { lastLoginAt: now } : {};
     const doc = await this.users.findOneAndUpdate(
       { _id: owner },
       {
-        $setOnInsert: { family: solana ? "solana" : "evm", address: solana ? owner.slice(4) : owner, plan: "free", planUntil: null, createdAt: now, ...(login ? {} : { lastLoginAt: now, loginCount: 0 }) },
+        $setOnInsert: { family: mail ? "email" : solana ? "solana" : "evm", address: mail ? owner.slice(5) : solana ? owner.slice(4) : owner, plan: "free", planUntil: null, createdAt: now, ...(login ? {} : { lastLoginAt: now, loginCount: 0 }) },
         ...(login ? { $set: set, $inc: { loginCount: 1 } } : {}),
       } as never,
       { upsert: true, returnDocument: "after" },
@@ -150,6 +167,93 @@ export class MongoFlowDb implements FlowDb {
     return doc as UserDoc;
   }
 
+  async setUserFlags(owner: string, flags: { admin?: boolean; suspended?: boolean }) {
+    const set: Record<string, boolean> = {};
+    if (flags.admin !== undefined) set.admin = flags.admin;
+    if (flags.suspended !== undefined) set.suspended = flags.suspended;
+    if (!Object.keys(set).length) return (await this.users.countDocuments({ _id: owner })) > 0;
+    const res = await this.users.updateOne({ _id: owner }, { $set: set });
+    return res.matchedCount > 0;
+  }
+  getSettings() {
+    return this.settings.findOne({ _id: "settings" });
+  }
+  async putSettings(doc: SettingsDoc) {
+    await this.settings.replaceOne({ _id: "settings" }, doc, { upsert: true });
+  }
+  async insertCode(doc: CodeDoc) {
+    try {
+      await this.codes.insertOne(doc);
+      return true;
+    } catch (e) {
+      if ((e as { code?: number })?.code === 11000) return false;
+      throw e;
+    }
+  }
+  getCode(code: string) {
+    return this.codes.findOne({ _id: code });
+  }
+  listCodes(limit: number) {
+    return this.codes.find({}).sort({ createdAt: -1 }).limit(limit).toArray();
+  }
+  async setCodeDisabled(code: string, disabled: boolean) {
+    const res = await this.codes.updateOne({ _id: code }, { $set: { disabled } });
+    return res.matchedCount > 0;
+  }
+  async redeemCode(code: string, owner: string, now: number) {
+    // One atomic update checks every rule, so two people (or one person twice) can't overspend a code.
+    const won = await this.codes.findOneAndUpdate(
+      { _id: code, disabled: false, redeemedBy: { $ne: owner }, $and: [{ $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }] }, { $expr: { $lt: ["$uses", "$maxUses"] } }] },
+      { $inc: { uses: 1 }, $push: { redeemedBy: owner } },
+      { returnDocument: "after" },
+    );
+    if (won) return { ok: true as const, code: won };
+    const c = await this.codes.findOne({ _id: code });
+    if (!c) return { ok: false as const, reason: "unknown" as const };
+    if (c.disabled) return { ok: false as const, reason: "disabled" as const };
+    if (c.expiresAt !== null && c.expiresAt <= now) return { ok: false as const, reason: "expired" as const };
+    if (c.redeemedBy.includes(owner)) return { ok: false as const, reason: "already_used" as const };
+    return { ok: false as const, reason: "used_up" as const };
+  }
+  async releaseCode(code: string, owner: string) {
+    await this.codes.updateOne({ _id: code, redeemedBy: owner }, { $inc: { uses: -1 }, $pull: { redeemedBy: owner } });
+  }
+<<<<<<< HEAD
+  async insertAd(doc: AdDoc) {
+    await this.ads.insertOne(doc);
+  }
+  getAd(id: string) {
+    return this.ads.findOne({ _id: id });
+  }
+  listAds(limit: number) {
+    return this.ads.find({}).sort({ createdAt: -1 }).limit(limit).toArray();
+  }
+  async updateAd(id: string, fields: Partial<AdDoc>) {
+    return (await this.ads.updateOne({ _id: id }, { $set: fields })).matchedCount > 0;
+  }
+  async deleteAd(id: string) {
+    return (await this.ads.deleteOne({ _id: id })).deletedCount > 0;
+  }
+  async bumpAd(id: string, field: "impressions" | "clicks") {
+    await this.ads.updateOne({ _id: id }, { $inc: { [field]: 1 } });
+  }
+=======
+>>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
+  async insertFeedback(doc: FeedbackDoc) {
+    await this.feedback.insertOne(doc);
+  }
+  listFeedback(limit: number) {
+    return this.feedback.find({}).sort({ createdAt: -1 }).limit(limit).toArray();
+  }
+  async setFeedbackStatus(id: string, status: "new" | "done") {
+    return (await this.feedback.updateOne({ _id: id }, { $set: { status } })).matchedCount > 0;
+  }
+  async deleteFeedback(id: string) {
+    return (await this.feedback.deleteOne({ _id: id })).deletedCount > 0;
+  }
+  listTeams(limit: number) {
+    return this.teams.find({}).sort({ createdAt: -1 }).limit(limit).toArray();
+  }
   getUser(owner: string) {
     return this.users.findOne({ _id: owner });
   }

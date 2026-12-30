@@ -1,5 +1,6 @@
 import { useAuthStore } from "@/lib/auth-store";
 import { useUsageStore, type QuotaNotice } from "@/lib/usage-store";
+import { notifyActionDone } from "@/lib/ad-events";
 
 /**
  * fetch for the metered server features. It still hands back the response so each caller shows its own
@@ -16,6 +17,9 @@ export async function guardedFetch(input: RequestInfo | URL, init?: RequestInit)
       void useUsageStore.getState().refresh();
     }
   }
-  if (res.ok) void useUsageStore.getState().refresh();
+  if (res.ok) {
+    void useUsageStore.getState().refresh();
+    notifyActionDone(typeof input === "string" ? input : input instanceof URL ? input.pathname : input.url);
+  }
   return res;
 }

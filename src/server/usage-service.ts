@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import type { FlowDb, UsageDoc } from "./flow-db";
 import { HttpError } from "./flows-service";
 import { GRACE_MS } from "./stripe";
-import { PLAN_LIMITS, effectivePlan, monthStart, nextMonthStart, type Feature, FEATURES } from "./plans";
+import { loadSettings } from "./settings";
+import { effectivePlan, monthStart, nextMonthStart, type Feature, FEATURES } from "./plans";
 
 /**
  * Checks the owner's monthly allowance for a feature before the work runs. Throws 402 when it's used up.
@@ -11,8 +12,9 @@ import { PLAN_LIMITS, effectivePlan, monthStart, nextMonthStart, type Feature, F
  */
 export async function checkQuota(db: FlowDb, owner: string, feature: Feature, now = Date.now()) {
   const user = await db.upsertUser(owner, now, false);
+  if (user.suspended) throw new HttpError(403, "This account has been suspended.", "suspended");
   const plan = effectivePlan(user, now);
-  const limit = PLAN_LIMITS[plan][feature];
+  const limit = (await loadSettings(db, now)).limits[plan][feature];
   if (limit !== null) {
     const used = await db.countUsage(owner, feature, monthStart(now));
     if (used >= limit) {
@@ -42,6 +44,7 @@ export async function recordUsage(db: FlowDb, owner: string, feature: Feature, s
 export async function usageSummary(db: FlowDb, owner: string, now = Date.now()) {
   const user = await db.upsertUser(owner, now, false);
   const plan = effectivePlan(user, now);
+  const limits = (await loadSettings(db, now)).limits[plan];
   const used = await db.usageByFeature(owner, monthStart(now));
   return {
     plan,
@@ -50,6 +53,6 @@ export async function usageSummary(db: FlowDb, owner: string, now = Date.now()) 
     canManageBilling: !!user.stripeCustomerId,
     cancelAtPeriodEnd: !!user.cancelAtPeriodEnd,
     resetsAt: nextMonthStart(now),
-    features: (Object.keys(FEATURES) as Feature[]).map((f) => ({ feature: f, label: FEATURES[f], used: used[f] ?? 0, limit: PLAN_LIMITS[plan][f] })),
+    features: (Object.keys(FEATURES) as Feature[]).map((f) => ({ feature: f, label: FEATURES[f], used: used[f] ?? 0, limit: limits[f] })),
   };
 }

@@ -1,24 +1,16 @@
 import type { CustomDeployNetwork, DeployNetwork } from "@/types/flow";
 
-import { CHAINS } from "@/lib/chains";
+import { CHAINS, onChainsChanged } from "@/lib/chains";
 
 /** Every built-in chain, keyed by network key (fuji, avalanche-mainnet, ethereum, base, ...). */
-export const NETWORK_CONFIG: Record<
-  string,
-  { name: string; chainId: number; rpcUrl: string; explorer: string; hardhatKey: string; symbol: string }
-> = Object.fromEntries(
-  CHAINS.map((c) => [
-    c.key,
-    {
-      name: c.chain.name,
-      chainId: c.chain.id,
-      rpcUrl: c.rpcUrl,
-      explorer: c.explorer,
-      hardhatKey: c.hardhatKey,
-      symbol: c.chain.nativeCurrency.symbol,
-    },
-  ]),
-);
+type NetworkRow = { name: string; chainId: number; rpcUrl: string; explorer: string; hardhatKey: string; symbol: string };
+const networkRows = (): Record<string, NetworkRow> =>
+  Object.fromEntries(
+    CHAINS.map((c) => [c.key, { name: c.chain.name, chainId: c.chain.id, rpcUrl: c.rpcUrl, explorer: c.explorer, hardhatKey: c.hardhatKey, symbol: c.chain.nativeCurrency.symbol }]),
+  );
+export const NETWORK_CONFIG: Record<string, NetworkRow> = networkRows();
+// Refreshed in place when an admin changes a chain's RPC or explorer.
+onChainsChanged(() => Object.assign(NETWORK_CONFIG, networkRows()));
 
 export interface BuildDeployScriptInput {
   contractName: string;

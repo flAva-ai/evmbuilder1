@@ -1,11 +1,16 @@
 "use client";
 
+<<<<<<< HEAD
+import { AdSlot } from "@/components/ads/AdSlot";
+=======
+>>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
+import { useChainsVersion } from "@/lib/site-store";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Copy, ExternalLink, RefreshCw, Trash2 } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { useAuthStore } from "@/lib/auth-store";
-import { CHAINS } from "@/lib/chains";
+import { CHAINS, enabledChains } from "@/lib/chains";
 import { addDeployment, fetchDeployments, removeDeployment, renameDeployment, type DeploymentList, type DeploymentRecord } from "@/lib/deployments";
 import { readLive, type LiveStatus } from "@/lib/live-status";
 import { BUILTIN_NETWORKS } from "@/lib/wallet-store";
@@ -170,6 +175,7 @@ function Card({ d, watching, onChanged, onError }: { d: DeploymentRecord; watchi
 }
 
 function AddForm({ onAdded, onError }: { onAdded: () => void; onError: (m: string) => void }) {
+  useChainsVersion();
   const [family, setFamily] = useState<"evm" | "solana">("evm");
   const [network, setNetwork] = useState(CHAINS[0]?.key ?? "fuji");
   const [address, setAddress] = useState("");
@@ -197,7 +203,7 @@ function AddForm({ onAdded, onError }: { onAdded: () => void; onError: (m: strin
       </label>
       <label className="text-[11px] text-[var(--text-tertiary)]">Network
         <select className={`${input} block mt-0.5`} value={network} onChange={(e) => setNetwork(e.target.value)} data-testid="dash-add-network">
-          {family === "evm" ? CHAINS.map((c) => <option key={c.key} value={c.key}>{c.label}</option>) : (<><option value="devnet">Devnet</option><option value="testnet">Testnet</option></>)}
+          {family === "evm" ? enabledChains().map((c) => <option key={c.key} value={c.key}>{c.label}</option>) : (<><option value="devnet">Devnet</option><option value="testnet">Testnet</option></>)}
         </select>
       </label>
       <label className="text-[11px] text-[var(--text-tertiary)] flex-1 min-w-[200px]">{family === "evm" ? "Contract address" : "Program id"}
@@ -271,6 +277,7 @@ export function DashboardView() {
               ))}
             </div>
             <AddForm onAdded={() => void reload()} onError={setError} />
+            <AdSlot placement="dashboard" className="mt-8" />
           </>
         )}
       </main>

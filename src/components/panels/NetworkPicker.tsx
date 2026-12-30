@@ -1,9 +1,10 @@
 "use client";
 
+import { useChainsVersion } from "@/lib/site-store";
 import { useState } from "react";
 import { Plus, X, Loader2, CheckCircle2 } from "lucide-react";
 import { useWalletStore, BUILTIN_NETWORKS, buildCustomNetwork } from "@/lib/wallet-store";
-import { CHAINS, FAMILY_LABEL } from "@/lib/chains";
+import { enabledChains, FAMILY_LABEL } from "@/lib/chains";
 
 interface Props {
   disabled?: boolean;
@@ -38,6 +39,7 @@ async function probeRpc(url: string, expected: number): Promise<{ ok: boolean; m
 }
 
 export function NetworkPicker({ disabled, onChange }: Props) {
+  useChainsVersion();
   const network = useWalletStore((s) => s.network);
   const customNetworks = useWalletStore((s) => s.customNetworks);
   const setNetwork = useWalletStore((s) => s.setNetwork);
@@ -53,7 +55,7 @@ export function NetworkPicker({ disabled, onChange }: Props) {
   const home = ["fuji", "avalanche-mainnet"];
   const shown = [...home, ...(home.includes(network) || !BUILTIN_NETWORKS[network] ? [] : [network])];
   const all = [...shown.map((k) => BUILTIN_NETWORKS[k]), ...customNetworks];
-  const others = CHAINS.filter((c) => !shown.includes(c.key));
+  const others = enabledChains().filter((c) => !shown.includes(c.key));
   const set = (k: keyof typeof form, v: string | boolean) => {
     setForm((f) => ({ ...f, [k]: v }));
     setProbe({ busy: false });

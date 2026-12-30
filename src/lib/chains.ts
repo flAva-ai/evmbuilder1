@@ -35,6 +35,8 @@ export interface ChainInfo {
   explorer: string;
   /** Public RPC used for the generated Hardhat config and script. */
   rpcUrl: string;
+  /** Switched off by the site admin: hidden from pickers and refused by the server. */
+  disabled?: boolean;
 }
 
 function info(
@@ -90,6 +92,41 @@ export const CHAINS: ChainInfo[] = [
 
 export const CHAIN_BY_KEY: Record<string, ChainInfo> = Object.fromEntries(CHAINS.map((c) => [c.key, c]));
 
+/** What each chain ships with, so an admin override can be removed again. */
+const DEFAULTS = new Map(CHAINS.map((c) => [c.key, { rpcUrl: c.rpcUrl, explorer: c.explorer }]));
+
+/** The RPC and explorer each chain ships with (for the admin screen). */
+export const chainDefaults = (key: string) => DEFAULTS.get(key);
+
+/** Admin overrides for one chain. Anything left out keeps the built-in value. */
+export interface ChainOverride {
+  enabled?: boolean;
+  rpcUrl?: string;
+  explorer?: string;
+}
+
+const listeners = new Set<() => void>();
+/** Lets modules that copied chain data at load time (wallet networks, deploy scripts) refresh it after an override. */
+export function onChainsChanged(cb: () => void) {
+  listeners.add(cb);
+  return () => listeners.delete(cb);
+}
+
+/** Applies the admin's settings in place (the same objects are shared everywhere). Passing {} restores the defaults. */
+export function applyChainOverrides(over: Record<string, ChainOverride> | undefined) {
+  for (const c of CHAINS) {
+    const d = DEFAULTS.get(c.key)!;
+    const o = over?.[c.key];
+    c.rpcUrl = o?.rpcUrl || d.rpcUrl;
+    c.explorer = (o?.explorer || d.explorer).replace(/\/+$/, "");
+    c.disabled = o?.enabled === false;
+  }
+  listeners.forEach((cb) => cb());
+}
+
+/** The chains users may pick right now. */
+export const enabledChains = () => CHAINS.filter((c) => !c.disabled);
+
 export const FAMILY_LABEL: Record<ChainInfo["family"], string> = {
   avalanche: "Avalanche",
   ethereum: "Ethereum",
@@ -105,10 +142,13 @@ export const FAMILY_LABEL: Record<ChainInfo["family"], string> = {
 /** Families in picker order, each with its testnet and mainnet. */
 export function chainFamilies() {
   const order: ChainInfo["family"][] = ["avalanche", "ethereum", "base", "arbitrum", "optimism", "polygon", "bnb", "linea", "scroll"];
-  return order.map((family) => ({
-    family,
-    label: FAMILY_LABEL[family],
-    testnet: CHAINS.find((c) => c.family === family && !c.mainnet)!,
-    mainnet: CHAINS.find((c) => c.family === family && c.mainnet)!,
-  }));
+  // A family stays listed while at least one of its chains is on; a switched-off side falls back to the other.
+  return order
+    .map((family) => {
+      const on = (m: boolean) => CHAINS.find((c) => c.family === family && c.mainnet === m && !c.disabled);
+      const testnet = on(false);
+      const mainnet = on(true);
+      return { family, label: FAMILY_LABEL[family], testnet: (testnet ?? mainnet)!, mainnet: (mainnet ?? testnet)! };
+    })
+    .filter((f) => f.testnet);
 }

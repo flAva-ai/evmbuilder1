@@ -1,4 +1,8 @@
-import type { BillingUpdate, EventDoc, FlowDb, FlowDoc, NonceDoc, Plan, UsageDoc, UsageRow, UserDoc, MonitorDoc, AlertDoc, DeploymentDoc, TeamDoc, TeamMemberDoc, TeamInviteDoc, TeamItemDoc, TeamItemSummary, TeamEventDoc } from "./flow-db";
+<<<<<<< HEAD
+import type { BillingUpdate, EventDoc, FlowDb, FlowDoc, NonceDoc, Plan, UsageDoc, UsageRow, UserDoc, MonitorDoc, AlertDoc, DeploymentDoc, TeamDoc, TeamMemberDoc, TeamInviteDoc, TeamItemDoc, TeamItemSummary, TeamEventDoc, SettingsDoc, CodeDoc, FeedbackDoc, AdDoc } from "./flow-db";
+=======
+import type { BillingUpdate, EventDoc, FlowDb, FlowDoc, NonceDoc, Plan, UsageDoc, UsageRow, UserDoc, MonitorDoc, AlertDoc, DeploymentDoc, TeamDoc, TeamMemberDoc, TeamInviteDoc, TeamItemDoc, TeamItemSummary, TeamEventDoc, SettingsDoc, CodeDoc, FeedbackDoc } from "./flow-db";
+>>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
 
 /** In-memory stand-in for MongoDB. Used by tests and by `AFB_DEV_MEMORY_DB=1` for local development only. */
 export class MemoryFlowDb implements FlowDb {
@@ -15,6 +19,13 @@ export class MemoryFlowDb implements FlowDb {
   teamInvites = new Map<string, TeamInviteDoc>();
   teamItems = new Map<string, TeamItemDoc>();
   teamEvents: TeamEventDoc[] = [];
+  settings: SettingsDoc | null = null;
+  feedback: FeedbackDoc[] = [];
+<<<<<<< HEAD
+  ads = new Map<string, AdDoc>();
+=======
+>>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
+  codes = new Map<string, CodeDoc>();
 
   async listFlows(owner: string) {
     return [...this.flows.values()]
@@ -56,13 +67,108 @@ export class MemoryFlowDb implements FlowDb {
     let u = this.users.get(owner);
     if (!u) {
       const solana = owner.startsWith("sol:");
-      u = { _id: owner, family: solana ? "solana" : "evm", address: solana ? owner.slice(4) : owner, plan: "free", planUntil: null, createdAt: now, lastLoginAt: now, loginCount: login ? 1 : 0 };
+      const mail = owner.startsWith("mail:");
+      u = { _id: owner, family: mail ? "email" : solana ? "solana" : "evm", address: mail || solana ? owner.slice(solana ? 4 : 5) : owner, plan: "free", planUntil: null, createdAt: now, lastLoginAt: now, loginCount: login ? 1 : 0 };
       this.users.set(owner, u);
     } else if (login) {
       u.lastLoginAt = now;
       u.loginCount++;
     }
     return structuredClone(u);
+  }
+  async setUserFlags(owner: string, flags: { admin?: boolean; suspended?: boolean }) {
+    const u = this.users.get(owner);
+    if (!u) return false;
+    if (flags.admin !== undefined) u.admin = flags.admin;
+    if (flags.suspended !== undefined) u.suspended = flags.suspended;
+    return true;
+  }
+  async getSettings() {
+    return this.settings ? structuredClone(this.settings) : null;
+  }
+  async putSettings(doc: SettingsDoc) {
+    this.settings = structuredClone(doc);
+  }
+  async insertCode(doc: CodeDoc) {
+    if (this.codes.has(doc._id)) return false;
+    this.codes.set(doc._id, structuredClone(doc));
+    return true;
+  }
+  async getCode(code: string) {
+    const c = this.codes.get(code);
+    return c ? structuredClone(c) : null;
+  }
+  async listCodes(limit: number) {
+    return [...this.codes.values()].sort((a, b) => b.createdAt - a.createdAt).slice(0, limit).map((c) => structuredClone(c));
+  }
+  async setCodeDisabled(code: string, disabled: boolean) {
+    const c = this.codes.get(code);
+    if (!c) return false;
+    c.disabled = disabled;
+    return true;
+  }
+  async redeemCode(code: string, owner: string, now: number) {
+    const c = this.codes.get(code);
+    if (!c) return { ok: false as const, reason: "unknown" as const };
+    if (c.disabled) return { ok: false as const, reason: "disabled" as const };
+    if (c.expiresAt !== null && c.expiresAt <= now) return { ok: false as const, reason: "expired" as const };
+    if (c.redeemedBy.includes(owner)) return { ok: false as const, reason: "already_used" as const };
+    if (c.uses >= c.maxUses) return { ok: false as const, reason: "used_up" as const };
+    c.uses++;
+    c.redeemedBy.push(owner);
+    return { ok: true as const, code: structuredClone(c) };
+  }
+  async releaseCode(code: string, owner: string) {
+    const c = this.codes.get(code);
+    if (!c || !c.redeemedBy.includes(owner)) return;
+    c.uses = Math.max(0, c.uses - 1);
+    c.redeemedBy = c.redeemedBy.filter((o) => o !== owner);
+  }
+<<<<<<< HEAD
+  async insertAd(doc: AdDoc) {
+    this.ads.set(doc._id, structuredClone(doc));
+  }
+  async getAd(id: string) {
+    const a = this.ads.get(id);
+    return a ? structuredClone(a) : null;
+  }
+  async listAds(limit: number) {
+    return [...this.ads.values()].sort((a, b) => b.createdAt - a.createdAt).slice(0, limit).map((a) => structuredClone(a));
+  }
+  async updateAd(id: string, fields: Partial<AdDoc>) {
+    const a = this.ads.get(id);
+    if (!a) return false;
+    Object.assign(a, structuredClone(fields));
+    return true;
+  }
+  async deleteAd(id: string) {
+    return this.ads.delete(id);
+  }
+  async bumpAd(id: string, field: "impressions" | "clicks") {
+    const a = this.ads.get(id);
+    if (a) a[field]++;
+  }
+=======
+>>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
+  async insertFeedback(doc: FeedbackDoc) {
+    this.feedback.push(structuredClone(doc));
+  }
+  async listFeedback(limit: number) {
+    return [...this.feedback].sort((a, b) => b.createdAt - a.createdAt).slice(0, limit).map((f) => structuredClone(f));
+  }
+  async setFeedbackStatus(id: string, status: "new" | "done") {
+    const f = this.feedback.find((x) => x._id === id);
+    if (!f) return false;
+    f.status = status;
+    return true;
+  }
+  async deleteFeedback(id: string) {
+    const n = this.feedback.length;
+    this.feedback = this.feedback.filter((x) => x._id !== id);
+    return this.feedback.length < n;
+  }
+  async listTeams(limit: number) {
+    return [...this.teams.values()].sort((a, b) => b.createdAt - a.createdAt).slice(0, limit).map((t) => structuredClone(t));
   }
   async getUser(owner: string) {
     const u = this.users.get(owner);

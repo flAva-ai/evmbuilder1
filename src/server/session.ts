@@ -16,7 +16,7 @@ function sign(data: string) {
   return createHmac("sha256", authSecret()).update(data).digest();
 }
 
-export const isOwnerKey = (s: string) => /^0x[0-9a-f]{40}$/.test(s) || /^sol:[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(s);
+export const isOwnerKey = (s: string) => /^0x[0-9a-f]{40}$/.test(s) || /^sol:[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(s) || /^mail:[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/.test(s);
 
 export function createSessionToken(ownerKey: string, now = Date.now()): string {
   const payload: Payload = { sub: ownerKey, exp: Math.floor(now / 1000) + SESSION_DAYS * 86400 };

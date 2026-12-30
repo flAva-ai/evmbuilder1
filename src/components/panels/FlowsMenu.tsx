@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronDown, FolderOpen, Save, FilePlus2, Download, Upload, Pencil, Trash2, Check, X } from "lucide-react";
 import { useFlowStore } from "@/lib/flow-store";
 import { useSavedFlowsStore } from "@/lib/saved-flows-store";
-import { useAuthStore, familyOf, displayAddress } from "@/lib/auth-store";
+import { useAuthStore, familyOf, displayAddress, isEmailAccount } from "@/lib/auth-store";
 import { UsageMeter } from "@/components/auth/UsageMeter";
 import { fetchTeams, shareCurrentFlow, type TeamSummary } from "@/lib/teams";
 
@@ -179,7 +179,7 @@ export function FlowsMenu() {
               <div className="border-t border-[var(--border-hairline)] px-3.5 py-2.5 text-[11.5px]">
                 <div className="flex items-center gap-2">
                   <span className="flex-1 min-w-0 text-[var(--text-secondary)] truncate">
-                    Synced to {familyOf(account) === "solana" ? "Solana" : "EVM"}{" "}
+                    {isEmailAccount(account) ? "Signed in as" : `Synced to ${familyOf(account) === "solana" ? "Solana" : "EVM"}`}{" "}
                     <span className="font-mono text-[var(--text-primary)]">{displayAddress(account)}</span>
                   </span>
                   <button onClick={() => void signOut()} className="text-[var(--text-tertiary)] hover:text-[var(--text-primary)] underline">
@@ -196,7 +196,7 @@ export function FlowsMenu() {
                 </a>
                 {isAdmin && (
                   <a href="/admin" className="mt-2 inline-block text-[11px] text-[var(--accent-signal)] hover:underline">
-                    Admin: usage and plans
+                    Admin: usage, settings and codes
                   </a>
                 )}
                 {pendingLocal > 0 && (

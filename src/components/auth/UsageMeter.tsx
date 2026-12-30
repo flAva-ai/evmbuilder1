@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect } from "react";
 import { useUsageStore } from "@/lib/usage-store";
+import { RedeemCode } from "./RedeemCode";
 
 /** This month's use against the plan, one thin bar per feature that has a limit. */
 export function UsageMeter() {
@@ -43,6 +44,7 @@ export function UsageMeter() {
           {summary.plan === "free" ? "See plans" : "Manage plan"}
         </Link>
       </p>
+      <RedeemCode compact onRedeemed={() => void refresh()} />
     </div>
   );
 }
