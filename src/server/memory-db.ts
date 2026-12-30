@@ -1,5 +1,9 @@
 <<<<<<< HEAD
+<<<<<<< HEAD
 import type { BillingUpdate, EventDoc, FlowDb, FlowDoc, NonceDoc, Plan, UsageDoc, UsageRow, UserDoc, MonitorDoc, AlertDoc, DeploymentDoc, TeamDoc, TeamMemberDoc, TeamInviteDoc, TeamItemDoc, TeamItemSummary, TeamEventDoc, SettingsDoc, CodeDoc, FeedbackDoc, AdDoc } from "./flow-db";
+=======
+import type { BillingUpdate, EventDoc, FlowDb, FlowDoc, NonceDoc, Plan, UsageDoc, UsageRow, UserDoc, MonitorDoc, AlertDoc, DeploymentDoc, TeamDoc, TeamMemberDoc, TeamInviteDoc, TeamItemDoc, TeamItemSummary, TeamEventDoc, SettingsDoc, CodeDoc, FeedbackDoc } from "./flow-db";
+>>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
 =======
 import type { BillingUpdate, EventDoc, FlowDb, FlowDoc, NonceDoc, Plan, UsageDoc, UsageRow, UserDoc, MonitorDoc, AlertDoc, DeploymentDoc, TeamDoc, TeamMemberDoc, TeamInviteDoc, TeamItemDoc, TeamItemSummary, TeamEventDoc, SettingsDoc, CodeDoc, FeedbackDoc } from "./flow-db";
 >>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
@@ -22,7 +26,10 @@ export class MemoryFlowDb implements FlowDb {
   settings: SettingsDoc | null = null;
   feedback: FeedbackDoc[] = [];
 <<<<<<< HEAD
+<<<<<<< HEAD
   ads = new Map<string, AdDoc>();
+=======
+>>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
 =======
 >>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
   codes = new Map<string, CodeDoc>();
@@ -125,6 +132,7 @@ export class MemoryFlowDb implements FlowDb {
     c.redeemedBy = c.redeemedBy.filter((o) => o !== owner);
   }
 <<<<<<< HEAD
+<<<<<<< HEAD
   async insertAd(doc: AdDoc) {
     this.ads.set(doc._id, structuredClone(doc));
   }
@@ -148,6 +156,8 @@ export class MemoryFlowDb implements FlowDb {
     const a = this.ads.get(id);
     if (a) a[field]++;
   }
+=======
+>>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
 =======
 >>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
   async insertFeedback(doc: FeedbackDoc) {

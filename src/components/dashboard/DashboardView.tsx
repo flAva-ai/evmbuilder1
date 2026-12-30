@@ -1,7 +1,10 @@
 "use client";
 
 <<<<<<< HEAD
+<<<<<<< HEAD
 import { AdSlot } from "@/components/ads/AdSlot";
+=======
+>>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
 =======
 >>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
 import { useChainsVersion } from "@/lib/site-store";

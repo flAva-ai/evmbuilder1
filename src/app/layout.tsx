@@ -4,7 +4,10 @@ import { PageviewTracker } from "@/components/PageviewTracker";
 import { SiteBanner } from "@/components/SiteBanner";
 import { FeedbackDialog } from "@/components/FeedbackDialog";
 <<<<<<< HEAD
+<<<<<<< HEAD
 import { AdInterstitial } from "@/components/ads/AdInterstitial";
+=======
+>>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
 =======
 >>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
 
@@ -34,7 +37,10 @@ export default function RootLayout({
         <SiteBanner />
         <FeedbackDialog />
 <<<<<<< HEAD
+<<<<<<< HEAD
         <AdInterstitial />
+=======
+>>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
 =======
 >>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
         {children}
