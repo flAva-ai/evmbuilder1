@@ -1,8 +1,4 @@
-<<<<<<< HEAD
 import type { BillingUpdate, EventDoc, FlowDb, FlowDoc, NonceDoc, Plan, UsageDoc, UsageRow, UserDoc, MonitorDoc, AlertDoc, DeploymentDoc, TeamDoc, TeamMemberDoc, TeamInviteDoc, TeamItemDoc, TeamItemSummary, TeamEventDoc, SettingsDoc, CodeDoc, FeedbackDoc, AdDoc } from "./flow-db";
-=======
-import type { BillingUpdate, EventDoc, FlowDb, FlowDoc, NonceDoc, Plan, UsageDoc, UsageRow, UserDoc, MonitorDoc, AlertDoc, DeploymentDoc, TeamDoc, TeamMemberDoc, TeamInviteDoc, TeamItemDoc, TeamItemSummary, TeamEventDoc, SettingsDoc, CodeDoc, FeedbackDoc } from "./flow-db";
->>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
 
 /** In-memory stand-in for MongoDB. Used by tests and by `AFB_DEV_MEMORY_DB=1` for local development only. */
 export class MemoryFlowDb implements FlowDb {
@@ -21,10 +17,7 @@ export class MemoryFlowDb implements FlowDb {
   teamEvents: TeamEventDoc[] = [];
   settings: SettingsDoc | null = null;
   feedback: FeedbackDoc[] = [];
-<<<<<<< HEAD
   ads = new Map<string, AdDoc>();
-=======
->>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
   codes = new Map<string, CodeDoc>();
 
   async listFlows(owner: string) {
@@ -124,7 +117,6 @@ export class MemoryFlowDb implements FlowDb {
     c.uses = Math.max(0, c.uses - 1);
     c.redeemedBy = c.redeemedBy.filter((o) => o !== owner);
   }
-<<<<<<< HEAD
   async insertAd(doc: AdDoc) {
     this.ads.set(doc._id, structuredClone(doc));
   }
@@ -148,8 +140,6 @@ export class MemoryFlowDb implements FlowDb {
     const a = this.ads.get(id);
     if (a) a[field]++;
   }
-=======
->>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
   async insertFeedback(doc: FeedbackDoc) {
     this.feedback.push(structuredClone(doc));
   }

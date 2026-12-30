@@ -16,10 +16,7 @@ async function view(db: Parameters<Parameters<typeof withAdmin>[1]>[0]) {
     monitors: s.monitors,
     deployments: s.deployments,
     site: s.site,
-<<<<<<< HEAD
     ads: s.ads,
-=======
->>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
     chains: CHAINS.map((c) => ({ key: c.key, label: c.label, mainnet: c.mainnet, enabled: !c.disabled, rpcUrl: c.rpcUrl, explorer: c.explorer, defaultRpcUrl: chainDefaults(c.key)?.rpcUrl, defaultExplorer: chainDefaults(c.key)?.explorer, override: s.chains[c.key] ?? null })),
     updatedAt: s.raw?.updatedAt ?? null,
     updatedBy: s.raw?.updatedBy ?? null,

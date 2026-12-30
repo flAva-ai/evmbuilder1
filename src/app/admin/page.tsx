@@ -7,10 +7,7 @@ import { SettingsTab } from "@/components/admin/SettingsTab";
 import { CodesTab } from "@/components/admin/CodesTab";
 import { TeamsTab } from "@/components/admin/TeamsTab";
 import { FeedbackTab } from "@/components/admin/FeedbackTab";
-<<<<<<< HEAD
 import { AdsTab } from "@/components/admin/AdsTab";
-=======
->>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
 
 interface AdminUser {
   owner: string;
@@ -75,11 +72,7 @@ export default function AdminPage() {
   const [error, setError] = useState<string | null>(null);
   const [an, setAn] = useState<Analytics | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-<<<<<<< HEAD
   const [tab, setTab] = useState<"overview" | "settings" | "codes" | "teams" | "feedback" | "ads">("overview");
-=======
-  const [tab, setTab] = useState<"overview" | "settings" | "codes" | "teams" | "feedback">("overview");
->>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
   const [query, setQuery] = useState("");
 
   const load = useCallback(async () => {
@@ -175,11 +168,7 @@ export default function AdminPage() {
         </div>
 
         <nav aria-label="Admin sections" className="mt-4 flex flex-wrap gap-1 border-b border-[var(--border-hairline)]" data-testid="admin-tabs">
-<<<<<<< HEAD
           {([["overview", "Overview"], ["settings", "Settings"], ["codes", "Pro codes"], ["teams", "Teams"], ["feedback", "Feedback"], ["ads", "Ads"]] as const).map(([id, label]) => (
-=======
-          {([["overview", "Overview"], ["settings", "Settings"], ["codes", "Pro codes"], ["teams", "Teams"], ["feedback", "Feedback"]] as const).map(([id, label]) => (
->>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
             <button key={id} role="tab" aria-selected={tab === id} data-testid={`admin-tab-${id}`} onClick={() => {
               setTab(id);
               if (id === "overview") void load(); // pick up accounts that signed in meanwhile
@@ -193,10 +182,7 @@ export default function AdminPage() {
         {tab === "codes" && <CodesTab />}
         {tab === "teams" && <TeamsTab who={short} />}
         {tab === "feedback" && <FeedbackTab who={short} />}
-<<<<<<< HEAD
         {tab === "ads" && <AdsTab />}
-=======
->>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
 
         {tab === "overview" && error && (
           <p role="alert" className="mt-4 text-[13px] text-[var(--danger-text)]">

@@ -1,8 +1,4 @@
-<<<<<<< HEAD
 import { AD_PLACEMENTS, type AdOrder, type AdPlacement, type FlowDb, type Plan, type SettingsDoc } from "./flow-db";
-=======
-import type { FlowDb, Plan, SettingsDoc } from "./flow-db";
->>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
 import { FEATURES, PLAN_LIMITS, MONITOR_LIMITS, DEPLOYMENT_LIMITS, isFeature, type Feature } from "./plans";
 import { CHAIN_BY_KEY, applyChainOverrides } from "@/lib/chains";
 import { HttpError } from "./flows-service";
@@ -15,7 +11,6 @@ export interface Resolved {
   deployments: Record<Plan, number>;
   chains: NonNullable<SettingsDoc["chains"]>;
   site: { signupsOpen: boolean; maintenance: boolean; banner: string; bannerLevel: "info" | "warning" };
-<<<<<<< HEAD
   ads: ResolvedAds;
   raw: SettingsDoc | null;
 }
@@ -40,11 +35,6 @@ function resolveAds(a: SettingsDoc["ads"]): ResolvedAds {
   };
 }
 
-=======
-  raw: SettingsDoc | null;
-}
-
->>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
 export function resolve(doc: SettingsDoc | null): Resolved {
   const limits = { free: { ...PLAN_LIMITS.free }, pro: { ...PLAN_LIMITS.pro } } as Resolved["limits"];
   for (const plan of ["free", "pro"] as const) {
@@ -56,10 +46,7 @@ export function resolve(doc: SettingsDoc | null): Resolved {
     deployments: { free: doc?.deploymentLimits?.free ?? DEPLOYMENT_LIMITS.free, pro: doc?.deploymentLimits?.pro ?? DEPLOYMENT_LIMITS.pro },
     chains: doc?.chains ?? {},
     site: { signupsOpen: doc?.site?.signupsOpen !== false, maintenance: doc?.site?.maintenance === true, banner: doc?.site?.banner ?? "", bannerLevel: doc?.site?.bannerLevel === "warning" ? "warning" : "info" },
-<<<<<<< HEAD
     ads: resolveAds(doc?.ads),
-=======
->>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
     raw: doc,
   };
 }
@@ -150,7 +137,6 @@ export async function validateSettings(input: unknown, by: string, now = Date.no
     }
     if (s.bannerLevel !== undefined) out.site.bannerLevel = s.bannerLevel === "warning" ? "warning" : "info";
   }
-<<<<<<< HEAD
   if (b.ads !== undefined) out.ads = validateAds(b.ads);
   return out;
 }
@@ -193,8 +179,6 @@ function validateAds(input: unknown): NonNullable<SettingsDoc["ads"]> {
     if (i?.minMinutesBetween !== undefined) out.interstitial.minMinutesBetween = int(i.minMinutesBetween, "Minutes between pop-ups", 1440);
     if (i?.maxPerSession !== undefined) out.interstitial.maxPerSession = int(i.maxPerSession, "Pop-ups per visit", 20);
   }
-=======
->>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
   return out;
 }
 
@@ -203,11 +187,7 @@ export async function saveSettings(db: FlowDb, input: unknown, by: string) {
   const next = await validateSettings(input, by);
   const prev = (await db.getSettings()) ?? ({ _id: "settings" } as SettingsDoc);
   const merged: SettingsDoc = { ...prev, ...next };
-<<<<<<< HEAD
   for (const k of ["planLimits", "monitorLimits", "deploymentLimits", "chains", "site", "ads"] as const) if (next[k] === undefined && prev[k] !== undefined) (merged as unknown as Record<string, unknown>)[k] = prev[k];
-=======
-  for (const k of ["planLimits", "monitorLimits", "deploymentLimits", "chains", "site"] as const) if (next[k] === undefined && prev[k] !== undefined) (merged as unknown as Record<string, unknown>)[k] = prev[k];
->>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
   await db.putSettings(merged);
   clearSettingsCache();
   return loadSettings(db);

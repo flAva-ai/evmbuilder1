@@ -248,7 +248,6 @@ People without a wallet can sign in with an email address: Flava emails a one-ti
 
 A **Feedback** button (top bar on wide screens, and the header of the guide and pricing pages) opens a form: kind (something broken, an idea, a question, something liked), a message of 5 to 2,000 characters, and an optional email for a reply (prefilled for email accounts). It works signed in or out and needs the database, so it is hidden when accounts aren't configured. Saved with each message: the page path (no query string), the chain type, the browser's user-agent text (200 characters), and the account if signed in. Limits: 6 messages per IP per hour and 15 per account per day, with a hidden honeypot field for bots. Admins read and triage messages in the **Feedback** tab on `/admin` (`GET/PATCH/DELETE /api/admin/feedback`); the form posts to `POST /api/feedback`.
 
-<<<<<<< HEAD
 ## Ads (free accounts only)
 
 People on a free account see ads; **Pro accounts never do**. Everything is controlled from **Admin > Ads**.
@@ -270,8 +269,6 @@ People on a free account see ads; **Pro accounts never do**. Everything is contr
 
 Google ads only appear in the inline slots, never inside the pop-up (Google does not allow its ads in custom overlays), so the pop-up shows your own ads only.
 
-=======
->>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
 ## Start screen
 
 Flava opens on a start screen: choose **EVM** or **Solana** first. With accounts enabled (see above) nothing else is shown until the user signs in with a wallet of that type; EVM users also pick the chain to start on. Choosing Solana opens the Solana builder. Without accounts configured there is nothing to sign in to, so the choice is just remembered in the browser (**Flows menu → Change** goes back). Signing out clears the canvas and returns to the start screen.
