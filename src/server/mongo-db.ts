@@ -1,10 +1,6 @@
 import { MongoClient, type Collection } from "mongodb";
 <<<<<<< HEAD
-<<<<<<< HEAD
 import type { AlertDoc, DeploymentDoc, MonitorDoc, BillingUpdate, EventDoc, FlowDb, FlowDoc, NonceDoc, Plan, UsageDoc, UsageRow, UserDoc, TeamDoc, TeamMemberDoc, TeamInviteDoc, TeamItemDoc, TeamItemSummary, TeamEventDoc, SettingsDoc, CodeDoc, FeedbackDoc, AdDoc } from "./flow-db";
-=======
-import type { AlertDoc, DeploymentDoc, MonitorDoc, BillingUpdate, EventDoc, FlowDb, FlowDoc, NonceDoc, Plan, UsageDoc, UsageRow, UserDoc, TeamDoc, TeamMemberDoc, TeamInviteDoc, TeamItemDoc, TeamItemSummary, TeamEventDoc, SettingsDoc, CodeDoc, FeedbackDoc } from "./flow-db";
->>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
 =======
 import type { AlertDoc, DeploymentDoc, MonitorDoc, BillingUpdate, EventDoc, FlowDb, FlowDoc, NonceDoc, Plan, UsageDoc, UsageRow, UserDoc, TeamDoc, TeamMemberDoc, TeamInviteDoc, TeamItemDoc, TeamItemSummary, TeamEventDoc, SettingsDoc, CodeDoc, FeedbackDoc } from "./flow-db";
 >>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
@@ -53,11 +49,7 @@ export function getDb(): Promise<FlowDb> {
       .then(async () => {
         const d = client.db(process.env.MONGODB_DB || "avalanche_flow_builder");
 <<<<<<< HEAD
-<<<<<<< HEAD
         const db = new MongoFlowDb(d.collection<FlowDoc>("flows"), d.collection<NonceDoc>("authNonces"), d.collection<UserDoc>("users"), d.collection<UsageDoc>("usage"), d.collection<EventDoc>("events"), d.collection<MonitorDoc>("monitors"), d.collection<AlertDoc>("alerts"), d.collection<DeploymentDoc>("deployments"), d.collection<TeamDoc>("teams"), d.collection<TeamMemberDoc>("teamMembers"), d.collection<TeamInviteDoc>("teamInvites"), d.collection<TeamItemDoc>("teamItems"), d.collection<TeamEventDoc>("teamEvents"), d.collection<SettingsDoc>("settings"), d.collection<CodeDoc>("proCodes"), d.collection<FeedbackDoc>("feedback"), d.collection<AdDoc>("ads"));
-=======
-        const db = new MongoFlowDb(d.collection<FlowDoc>("flows"), d.collection<NonceDoc>("authNonces"), d.collection<UserDoc>("users"), d.collection<UsageDoc>("usage"), d.collection<EventDoc>("events"), d.collection<MonitorDoc>("monitors"), d.collection<AlertDoc>("alerts"), d.collection<DeploymentDoc>("deployments"), d.collection<TeamDoc>("teams"), d.collection<TeamMemberDoc>("teamMembers"), d.collection<TeamInviteDoc>("teamInvites"), d.collection<TeamItemDoc>("teamItems"), d.collection<TeamEventDoc>("teamEvents"), d.collection<SettingsDoc>("settings"), d.collection<CodeDoc>("proCodes"), d.collection<FeedbackDoc>("feedback"));
->>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
 =======
         const db = new MongoFlowDb(d.collection<FlowDoc>("flows"), d.collection<NonceDoc>("authNonces"), d.collection<UserDoc>("users"), d.collection<UsageDoc>("usage"), d.collection<EventDoc>("events"), d.collection<MonitorDoc>("monitors"), d.collection<AlertDoc>("alerts"), d.collection<DeploymentDoc>("deployments"), d.collection<TeamDoc>("teams"), d.collection<TeamMemberDoc>("teamMembers"), d.collection<TeamInviteDoc>("teamInvites"), d.collection<TeamItemDoc>("teamItems"), d.collection<TeamEventDoc>("teamEvents"), d.collection<SettingsDoc>("settings"), d.collection<CodeDoc>("proCodes"), d.collection<FeedbackDoc>("feedback"));
 >>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
@@ -93,10 +85,7 @@ export class MongoFlowDb implements FlowDb {
     private codes: Collection<CodeDoc>,
     private feedback: Collection<FeedbackDoc>,
 <<<<<<< HEAD
-<<<<<<< HEAD
     private ads: Collection<AdDoc>,
-=======
->>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
 =======
 >>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
   ) {}
@@ -230,7 +219,6 @@ export class MongoFlowDb implements FlowDb {
     await this.codes.updateOne({ _id: code, redeemedBy: owner }, { $inc: { uses: -1 }, $pull: { redeemedBy: owner } });
   }
 <<<<<<< HEAD
-<<<<<<< HEAD
   async insertAd(doc: AdDoc) {
     await this.ads.insertOne(doc);
   }
@@ -249,8 +237,6 @@ export class MongoFlowDb implements FlowDb {
   async bumpAd(id: string, field: "impressions" | "clicks") {
     await this.ads.updateOne({ _id: id }, { $inc: { [field]: 1 } });
   }
-=======
->>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
 =======
 >>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
   async insertFeedback(doc: FeedbackDoc) {

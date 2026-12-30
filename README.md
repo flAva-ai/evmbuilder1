@@ -248,6 +248,30 @@ People without a wallet can sign in with an email address: Flava emails a one-ti
 
 A **Feedback** button (top bar on wide screens, and the header of the guide and pricing pages) opens a form: kind (something broken, an idea, a question, something liked), a message of 5 to 2,000 characters, and an optional email for a reply (prefilled for email accounts). It works signed in or out and needs the database, so it is hidden when accounts aren't configured. Saved with each message: the page path (no query string), the chain type, the browser's user-agent text (200 characters), and the account if signed in. Limits: 6 messages per IP per hour and 15 per account per day, with a hidden honeypot field for bots. Admins read and triage messages in the **Feedback** tab on `/admin` (`GET/PATCH/DELETE /api/admin/feedback`); the form posts to `POST /api/feedback`.
 
+<<<<<<< HEAD
+## Ads (free accounts only)
+
+People on a free account see ads; **Pro accounts never do**. Everything is controlled from **Admin > Ads**.
+
+**Where ads appear:** under a tool after it finishes an action, at the bottom of the dashboard, the guide, the pricing page and some tool tabs (tests, docs, gas, storage, dapp, GitHub, verify, size), plus an occasional full-screen pop-up. The pop-up only shows after the second finished action, at most once per 10 minutes and 3 per visit (both adjustable), and closes with Esc or its Close button.
+
+**Never shown:** during Deploy, compile, wallet or signing screens, sign-in, the guided tour, the admin area, or while any dialog is open. Every ad is labelled "Sponsored" or "Advertisement" and links to "Remove ads with Pro".
+
+**Your own (house) ads:** title, text, button, https link and optional https image, which places to show in, weight, start/end dates and an on/off switch. The table counts views and clicks. Clicks go through `/api/ads/click/<id>` and open the saved link.
+
+**Per-place switches:** master switch, then each place on/off and what to show there (your ads then Google, Google then yours, yours only, Google only).
+
+**Google ads (AdSense):**
+1. Create and get approved for an AdSense account for your domain.
+2. In AdSense create one display ad unit per place; copy the publisher ID (`ca-pub-...`) and each unit's ID.
+3. In AdSense > Privacy & messaging, publish Google's consent message (needed for visitors in the UK, EEA and Switzerland).
+4. In Admin > Ads enter the publisher ID and unit IDs, tick "I have published Google's consent message" and switch Google on. Google's script only loads once all of that is set.
+5. `/ads.txt` is generated from the publisher ID.
+
+Google ads only appear in the inline slots, never inside the pop-up (Google does not allow its ads in custom overlays), so the pop-up shows your own ads only.
+
+=======
+>>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
 ## Start screen
 
 Flava opens on a start screen: choose **EVM** or **Solana** first. With accounts enabled (see above) nothing else is shown until the user signs in with a wallet of that type; EVM users also pick the chain to start on. Choosing Solana opens the Solana builder. Without accounts configured there is nothing to sign in to, so the choice is just remembered in the browser (**Flows menu → Change** goes back). Signing out clears the canvas and returns to the start screen.

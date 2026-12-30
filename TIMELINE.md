@@ -30,6 +30,10 @@ This file is meant for the GitHub repo: milestones in the order they shipped, th
 | 18 | Interactive guided tour on the canvas: build and deploy a first contract (EVM) or program (Solana), with spotlight and "Do it for me" |
 | 19 | Email sign-in (one-time link, no wallet until deploy), Pro codes (days of Pro), admin Settings (site controls, plan limits, chains/RPC), account search, make-admin and suspend, team admin |
 | 20 | Feedback form (signed in or out) with an admin inbox |
+<<<<<<< HEAD
+| 21 | Ads for free accounts: house ads and Google AdSense from an admin Ads tab, inline and pop-up placements, never on deploy/signing screens, Pro sees none |
+=======
+>>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
 
 ## Tool status
 
@@ -86,6 +90,10 @@ Legend: **Tested** = automated test passes. **Mock only** = tested against a sta
 
 ## Before announcing
 
+<<<<<<< HEAD
+0a. Apply for AdSense, publish Google's consent message, add the publisher ID and ad units in Admin > Ads, and check a real ad loads (tested only with a stand-in Google script).
+=======
+>>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
 0. Set `RESEND_API_KEY`, `EMAIL_FROM` and `APP_URL` on Vercel and send one real sign-in email (the send path was only tested against a stand-in for Resend).
 1. Deploy the current build and set `CRON_SECRET` in Vercel.
 2. One real Fuji deploy, explorer verify, webhook alert and Vercel publish.

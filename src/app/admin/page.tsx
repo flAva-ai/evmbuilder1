@@ -8,10 +8,7 @@ import { CodesTab } from "@/components/admin/CodesTab";
 import { TeamsTab } from "@/components/admin/TeamsTab";
 import { FeedbackTab } from "@/components/admin/FeedbackTab";
 <<<<<<< HEAD
-<<<<<<< HEAD
 import { AdsTab } from "@/components/admin/AdsTab";
-=======
->>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
 =======
 >>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
 
@@ -79,11 +76,7 @@ export default function AdminPage() {
   const [an, setAn] = useState<Analytics | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 <<<<<<< HEAD
-<<<<<<< HEAD
   const [tab, setTab] = useState<"overview" | "settings" | "codes" | "teams" | "feedback" | "ads">("overview");
-=======
-  const [tab, setTab] = useState<"overview" | "settings" | "codes" | "teams" | "feedback">("overview");
->>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
 =======
   const [tab, setTab] = useState<"overview" | "settings" | "codes" | "teams" | "feedback">("overview");
 >>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
@@ -183,11 +176,7 @@ export default function AdminPage() {
 
         <nav aria-label="Admin sections" className="mt-4 flex flex-wrap gap-1 border-b border-[var(--border-hairline)]" data-testid="admin-tabs">
 <<<<<<< HEAD
-<<<<<<< HEAD
           {([["overview", "Overview"], ["settings", "Settings"], ["codes", "Pro codes"], ["teams", "Teams"], ["feedback", "Feedback"], ["ads", "Ads"]] as const).map(([id, label]) => (
-=======
-          {([["overview", "Overview"], ["settings", "Settings"], ["codes", "Pro codes"], ["teams", "Teams"], ["feedback", "Feedback"]] as const).map(([id, label]) => (
->>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
 =======
           {([["overview", "Overview"], ["settings", "Settings"], ["codes", "Pro codes"], ["teams", "Teams"], ["feedback", "Feedback"]] as const).map(([id, label]) => (
 >>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
@@ -205,10 +194,7 @@ export default function AdminPage() {
         {tab === "teams" && <TeamsTab who={short} />}
         {tab === "feedback" && <FeedbackTab who={short} />}
 <<<<<<< HEAD
-<<<<<<< HEAD
         {tab === "ads" && <AdsTab />}
-=======
->>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
 =======
 >>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
 

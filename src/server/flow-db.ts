@@ -149,18 +149,14 @@ export interface SettingsDoc {
     bannerLevel?: "info" | "warning";
   };
 <<<<<<< HEAD
-<<<<<<< HEAD
   /** Ads shown to people without Pro. Everything is off until an admin switches it on. */
   ads?: AdSettings;
-=======
->>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
 =======
 >>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
   updatedAt: number;
   updatedBy: string;
 }
 
-<<<<<<< HEAD
 <<<<<<< HEAD
 export const AD_PLACEMENTS = ["after-action", "dashboard", "guide", "pricing", "interstitial"] as const;
 export type AdPlacement = (typeof AD_PLACEMENTS)[number];
@@ -202,8 +198,6 @@ export interface AdDoc {
   createdAt: number;
 }
 
-=======
->>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
 =======
 >>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
 /** A message sent from the feedback form. */
@@ -366,7 +360,6 @@ export interface FlowDb {
   /** Puts a use back (for when granting the plan failed after the code was spent). */
   releaseCode(code: string, owner: string): Promise<void>;
 <<<<<<< HEAD
-<<<<<<< HEAD
   insertAd(doc: AdDoc): Promise<void>;
   getAd(id: string): Promise<AdDoc | null>;
   listAds(limit: number): Promise<AdDoc[]>;
@@ -374,8 +367,6 @@ export interface FlowDb {
   updateAd(id: string, fields: Partial<Omit<AdDoc, "_id" | "impressions" | "clicks" | "createdAt">>): Promise<boolean>;
   deleteAd(id: string): Promise<boolean>;
   bumpAd(id: string, field: "impressions" | "clicks"): Promise<void>;
-=======
->>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
 =======
 >>>>>>> 66b9f39e34ce4b5be52ec7789c5db82ee2211480
   insertFeedback(doc: FeedbackDoc): Promise<void>;
