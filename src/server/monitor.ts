@@ -37,6 +37,7 @@ export async function parseMonitorInput(raw: unknown): Promise<MonitorInput> {
       if (!Number.isInteger(chainId) || chainId <= 0) throw new HttpError(400, "Enter the chain id of your network.");
       await assertPublicHttps(rpcUrl, "RPC address");
     } else if (!CHAIN_BY_KEY[network]) throw new HttpError(400, "Pick a network.");
+    else if (CHAIN_BY_KEY[network].disabled) throw new HttpError(400, "That network is switched off right now.");
   } else {
     if (!CLUSTERS.includes(network as Cluster)) throw new HttpError(400, "Pick devnet, testnet or mainnet.");
     const d = base58Decode(target);

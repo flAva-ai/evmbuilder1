@@ -1,10 +1,11 @@
 "use client";
 
+import { useChainsVersion } from "@/lib/site-store";
 import { useCallback, useEffect, useState } from "react";
 import { Bell, Play, Trash2 } from "lucide-react";
 import { guardedFetch } from "@/lib/api-client";
 import { useAuthStore } from "@/lib/auth-store";
-import { CHAINS } from "@/lib/chains";
+import { enabledChains } from "@/lib/chains";
 import type { AlertDoc, MonitorDoc, MonitorKind } from "@/server/flow-db";
 import { Busy, Note, btnCls, inputCls, label, primaryBtn } from "./parts";
 
@@ -25,6 +26,7 @@ const when = (t?: number) => (t ? new Date(t).toLocaleString() : "not yet");
 
 /** Watches a contract or program and posts to a Slack, Discord or custom webhook when something changes. */
 export function Monitor({ family, defaultTarget = "", defaultNetwork }: { family: "evm" | "solana"; defaultTarget?: string; defaultNetwork?: string }) {
+  useChainsVersion();
   const { address: signedIn, configured } = useAuthStore();
   const [monitors, setMonitors] = useState<MonitorDoc[]>([]);
   const [alerts, setAlerts] = useState<AlertDoc[]>([]);
@@ -132,7 +134,7 @@ export function Monitor({ family, defaultTarget = "", defaultNetwork }: { family
             <select className={inputCls} value={network} onChange={(e) => setNetwork(e.target.value)} data-testid="mon-network">
               {family === "evm" ? (
                 <>
-                  {CHAINS.map((c) => (
+                  {enabledChains().map((c) => (
                     <option key={c.key} value={c.key}>{c.label}</option>
                   ))}
                   <option value="custom">Your own network (RPC)</option>

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Check } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { FeedbackLink } from "@/components/FeedbackDialog";
 import { GUIDE, GUIDE_STEP_COUNT, type GuideFamily } from "@/lib/guide-content";
 
 const KEY = "afb.guide.v1";
@@ -38,6 +39,7 @@ export function GuideView() {
       <header className="flex items-center gap-3 px-4 sm:px-6 h-12 border-b border-[var(--border-hairline)]">
         <Link href="/" className="flex items-center gap-1.5 text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"><ArrowLeft size={13} /> Back to the builder</Link>
         <div className="flex-1" />
+        <FeedbackLink className="text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] underline" />
         <ThemeToggle />
       </header>
       <main className="max-w-3xl mx-auto px-4 sm:px-6 py-6 space-y-6" data-testid="guide">

@@ -1,8 +1,9 @@
 "use client";
 
+import { useChainsVersion } from "@/lib/site-store";
 import { useEffect, useRef, useState } from "react";
 import { ExternalLink, ShieldCheck } from "lucide-react";
-import { CHAINS } from "@/lib/chains";
+import { CHAINS, enabledChains } from "@/lib/chains";
 import { guardedFetch } from "@/lib/api-client";
 import { useInteractStore } from "@/lib/evm/interact-store";
 import { Box, Busy, Note, btnCls, inputCls, label, primaryBtn } from "./parts";
@@ -13,6 +14,7 @@ type State = { kind: "idle" } | { kind: "submitting" } | { kind: "pending"; mess
 const selectCls = inputCls + " flex-none";
 
 export function EvmVerify({ code, contractName }: { code: string; contractName: string }) {
+  useChainsVersion();
   const deployed = useInteractStore();
   const initial = CHAINS.find((c) => c.key === deployed.addressNetwork) ?? CHAINS[0];
   const [chainKey, setChainKey] = useState(initial.key);
@@ -85,7 +87,7 @@ export function EvmVerify({ code, contractName }: { code: string; contractName: 
         <div>
           <div className={label}>Network</div>
           <select className={selectCls + " w-full"} value={chainKey} onChange={(e) => pickChain(e.target.value)} data-testid="verify-chain">
-            {CHAINS.map((c) => (
+            {enabledChains().map((c) => (
               <option key={c.key} value={c.key}>{c.label}</option>
             ))}
             <option value="other">Other network…</option>

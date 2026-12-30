@@ -32,8 +32,14 @@ export type Plan = "free" | "pro";
 /** One account, created on first sign-in. `_id` is the owner key ("0x…" or "sol:…"). */
 export interface UserDoc {
   _id: string;
-  family: "evm" | "solana";
+  /** "email" accounts sign in with a link and have no wallet attached. */
+  family: "evm" | "solana" | "email";
+  /** Wallet address, or the email address for an email account. */
   address: string;
+  /** Set by an admin from /admin (accounts in ADMIN_ACCOUNTS are always admins). */
+  admin?: boolean;
+  /** Set by an admin: the account can't sign in or use the server. */
+  suspended?: boolean;
   plan: Plan;
   /** When a paid plan ends (ms since epoch). null means no end date. Ignored for the free plan. */
   planUntil: number | null;
@@ -121,6 +127,60 @@ export interface DeploymentDoc {
   txHash?: string;
   /** EVM only: lets the dashboard read the contract. */
   abi?: unknown[];
+  createdAt: number;
+}
+
+/** What the admin can change without a redeploy. One document, `_id: "settings"`. Every field is optional; missing means "built-in default". */
+export interface SettingsDoc {
+  _id: "settings";
+  /** Monthly limits per plan and feature. A number sets the limit; null makes it unlimited. */
+  planLimits?: { free?: Record<string, number | null>; pro?: Record<string, number | null> };
+  monitorLimits?: { free?: number; pro?: number };
+  deploymentLimits?: { free?: number; pro?: number };
+  /** Per chain key. */
+  chains?: Record<string, { enabled?: boolean; rpcUrl?: string; explorer?: string }>;
+  site?: {
+    /** false pauses new account creation (existing accounts can still sign in). */
+    signupsOpen?: boolean;
+    /** true makes the server refuse work from everyone except admins. */
+    maintenance?: boolean;
+    /** Shown at the top of every page when not empty. */
+    banner?: string;
+    bannerLevel?: "info" | "warning";
+  };
+  updatedAt: number;
+  updatedBy: string;
+}
+
+/** A message sent from the feedback form. */
+export interface FeedbackDoc {
+  _id: string;
+  kind: "bug" | "idea" | "question" | "praise";
+  message: string;
+  /** Where to reply, if the sender gave one. */
+  contact: string | null;
+  /** The signed-in account, if any. */
+  owner: string | null;
+  /** Path only (no query string), e.g. "/" or "/pricing". */
+  page: string;
+  family: "evm" | "solana" | null;
+  userAgent: string;
+  status: "new" | "done";
+  createdAt: number;
+}
+
+/** A code that gives Pro for a number of days. `_id` is the code itself. */
+export interface CodeDoc {
+  _id: string;
+  days: number;
+  maxUses: number;
+  uses: number;
+  redeemedBy: string[];
+  /** The code stops working at this time (ms). null = never. */
+  expiresAt: number | null;
+  disabled: boolean;
+  note: string;
+  createdBy: string;
   createdAt: number;
 }
 
@@ -235,6 +295,29 @@ export interface FlowDb {
   applyBilling(owner: string, u: BillingUpdate): Promise<boolean>;
   findUserByCustomer(customerId: string): Promise<UserDoc | null>;
   listUsers(limit: number): Promise<UserDoc[]>;
+  /** Changes admin / suspended on an account. Returns false when it doesn't exist. */
+  setUserFlags(owner: string, flags: { admin?: boolean; suspended?: boolean }): Promise<boolean>;
+  getSettings(): Promise<SettingsDoc | null>;
+  putSettings(doc: SettingsDoc): Promise<void>;
+  insertCode(doc: CodeDoc): Promise<boolean>;
+  getCode(code: string): Promise<CodeDoc | null>;
+  listCodes(limit: number): Promise<CodeDoc[]>;
+  /** Turns a code off (or back on). */
+  setCodeDisabled(code: string, disabled: boolean): Promise<boolean>;
+  /**
+   * Uses a code once for this account, atomically: it must exist, be on, not expired, have uses left, and not
+   * already have been used by this account. Returns the code, or the reason it was refused.
+   */
+  redeemCode(code: string, owner: string, now: number): Promise<{ ok: true; code: CodeDoc } | { ok: false; reason: "unknown" | "disabled" | "expired" | "used_up" | "already_used" }>;
+  /** Puts a use back (for when granting the plan failed after the code was spent). */
+  releaseCode(code: string, owner: string): Promise<void>;
+  insertFeedback(doc: FeedbackDoc): Promise<void>;
+  /** Newest first. */
+  listFeedback(limit: number): Promise<FeedbackDoc[]>;
+  setFeedbackStatus(id: string, status: "new" | "done"): Promise<boolean>;
+  deleteFeedback(id: string): Promise<boolean>;
+  /** Newest first, for the admin screen. */
+  listTeams(limit: number): Promise<TeamDoc[]>;
   insertUsage(doc: UsageDoc): Promise<void>;
   /** Successful (2xx) calls by this owner for one feature since a time. */
   countUsage(owner: string, feature: string, since: number): Promise<number>;

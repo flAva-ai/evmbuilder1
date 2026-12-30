@@ -3,7 +3,7 @@
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { useEffect, useState } from "react";
 import { connectSolana, detectSolanaWallet } from "@/lib/solana-wallet";
-import { useAuthStore, familyOf } from "@/lib/auth-store";
+import { useAuthStore, familyOf, isEmailAccount } from "@/lib/auth-store";
 import { WalletChooser } from "./WalletChooser";
 import { SolanaDashboard } from "./SolanaDashboard";
 
@@ -120,7 +120,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
     );
   }
 
-  const family = configured ? familyOf(address) : chosen;
+  const family = configured ? familyOf(address) ?? (isEmailAccount(address) ? chosen : null) : chosen;
   if (!family) {
     return (
       <Screen>
@@ -135,5 +135,5 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
 export function SolanaWalletTools() {
   const configured = useAuthStore((s) => s.configured);
   const address = useAuthStore((s) => s.address);
-  return configured && address ? <SolanaDashboard address={address.slice(4)} /> : <SolanaAnonymous />;
+  return configured && address?.startsWith("sol:") ? <SolanaDashboard address={address.slice(4)} /> : <SolanaAnonymous />;
 }

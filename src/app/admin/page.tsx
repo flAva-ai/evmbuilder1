@@ -3,10 +3,18 @@
 import { ThemeToggle } from "@/components/ThemeToggle";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { SettingsTab } from "@/components/admin/SettingsTab";
+import { CodesTab } from "@/components/admin/CodesTab";
+import { TeamsTab } from "@/components/admin/TeamsTab";
+import { FeedbackTab } from "@/components/admin/FeedbackTab";
 
 interface AdminUser {
   owner: string;
   family: string;
+  email?: string | null;
+  admin?: boolean;
+  envAdmin?: boolean;
+  suspended?: boolean;
   plan: "free" | "pro";
   planUntil: number | null;
   createdAt: number;
@@ -52,6 +60,7 @@ function Bars({ rows, label, testid }: { rows: { day: string; a: number; b?: num
 }
 
 const short = (o: string) => {
+  if (o.startsWith("mail:")) return o.slice(5);
   const a = o.startsWith("sol:") ? o.slice(4) : o;
   return `${o.startsWith("sol:") ? "sol:" : ""}${a.slice(0, 6)}…${a.slice(-4)}`;
 };
@@ -62,6 +71,8 @@ export default function AdminPage() {
   const [error, setError] = useState<string | null>(null);
   const [an, setAn] = useState<Analytics | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [tab, setTab] = useState<"overview" | "settings" | "codes" | "teams" | "feedback">("overview");
+  const [query, setQuery] = useState("");
 
   const load = useCallback(async () => {
     setError(null);
@@ -106,6 +117,19 @@ export default function AdminPage() {
     }
   }
 
+  async function flag(owner: string, body: { admin?: boolean; suspended?: boolean }) {
+    setBusy(owner);
+    try {
+      const res = await fetch("/api/admin/users", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ owner, ...body }) });
+      if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? "Couldn't change the account.");
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn't change the account.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
   const feats = data ? Object.keys(data.features) : [];
   const th = "text-left font-medium text-[11px] uppercase tracking-wide text-[var(--text-tertiary)] px-3 py-2 whitespace-nowrap";
   const td = "px-3 py-2 text-[12px] text-[var(--text-secondary)] whitespace-nowrap";
@@ -114,7 +138,7 @@ export default function AdminPage() {
     <main className="min-h-dvh bg-[var(--bg-void)] text-[var(--text-primary)] p-4 sm:p-6">
       <div className="max-w-6xl mx-auto">
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-[18px] font-semibold">Usage and plans</h1>
+          <h1 className="text-[18px] font-semibold">Admin</h1>
           <Link href="/" className="text-[12px] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] underline">
             Back to the app
           </Link>
@@ -142,13 +166,29 @@ export default function AdminPage() {
           </div>
         </div>
 
-        {error && (
+        <nav aria-label="Admin sections" className="mt-4 flex flex-wrap gap-1 border-b border-[var(--border-hairline)]" data-testid="admin-tabs">
+          {([["overview", "Overview"], ["settings", "Settings"], ["codes", "Pro codes"], ["teams", "Teams"], ["feedback", "Feedback"]] as const).map(([id, label]) => (
+            <button key={id} role="tab" aria-selected={tab === id} data-testid={`admin-tab-${id}`} onClick={() => {
+              setTab(id);
+              if (id === "overview") void load(); // pick up accounts that signed in meanwhile
+            }} className={`px-3 py-2 text-[12.5px] font-medium -mb-px border-b-2 ${tab === id ? "border-[var(--accent-avax)] text-[var(--text-primary)]" : "border-transparent text-[var(--text-tertiary)] hover:text-[var(--text-primary)]"}`}>
+              {label}
+            </button>
+          ))}
+        </nav>
+
+        {tab === "settings" && <SettingsTab />}
+        {tab === "codes" && <CodesTab />}
+        {tab === "teams" && <TeamsTab who={short} />}
+        {tab === "feedback" && <FeedbackTab who={short} />}
+
+        {tab === "overview" && error && (
           <p role="alert" className="mt-4 text-[13px] text-[var(--danger-text)]">
             {error}
           </p>
         )}
 
-        {data && (
+        {tab === "overview" && data && (
           <>
             <section aria-label="Totals" className="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-2">
               <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3">
@@ -242,7 +282,10 @@ export default function AdminPage() {
             )}
 
             <section aria-label="Accounts" className="mt-6">
-              <h2 className="text-[13px] font-semibold mb-2">Accounts</h2>
+              <div className="flex flex-wrap items-center gap-3 mb-2">
+                <h2 className="text-[13px] font-semibold">Accounts</h2>
+                <input aria-label="Search accounts" data-testid="admin-search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by email or address" className="bg-[var(--bg-base)] border border-[var(--border-hairline)] rounded px-2 py-1 text-[12px] w-64 outline-none focus:border-[var(--border-strong)]" />
+              </div>
               <div className="overflow-x-auto rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
                 <table className="w-full" data-testid="admin-users">
                   <thead>
@@ -263,10 +306,12 @@ export default function AdminPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {data.users.map((u) => (
-                      <tr key={u.owner} className="border-b border-[var(--border-hairline)] last:border-0">
+                    {data.users.filter((u) => !query.trim() || u.owner.toLowerCase().includes(query.trim().toLowerCase())).map((u) => (
+                      <tr key={u.owner} className="border-b border-[var(--border-hairline)] last:border-0" data-testid={`user-row-${u.owner}`}>
                         <td className={`${td} font-mono text-[var(--text-primary)]`} title={u.owner}>
                           {short(u.owner)}
+                          {u.admin && <span className="ml-1.5 rounded px-1 text-[10px] border border-[var(--border-hairline)] font-sans">admin</span>}
+                          {u.suspended && <span className="ml-1.5 rounded px-1 text-[10px] border border-[var(--danger-text)] text-[var(--danger-text)] font-sans">suspended</span>}
                         </td>
                         <td className={td}>
                           {u.plan}
@@ -290,6 +335,16 @@ export default function AdminPage() {
                           ) : (
                             <button disabled={busy === u.owner} onClick={() => void setPlan(u.owner, "free")} className="underline text-[var(--text-tertiary)] disabled:opacity-50">
                               Back to free
+                            </button>
+                          )}
+                          {!u.envAdmin && (
+                            <button disabled={busy === u.owner} data-testid={`admin-toggle-${u.owner}`} onClick={() => void flag(u.owner, { admin: !u.admin })} className="ml-3 underline text-[var(--text-secondary)] disabled:opacity-50">
+                              {u.admin ? "Remove admin" : "Make admin"}
+                            </button>
+                          )}
+                          {!u.envAdmin && (
+                            <button disabled={busy === u.owner} data-testid={`suspend-toggle-${u.owner}`} onClick={() => void flag(u.owner, { suspended: !u.suspended })} className="ml-3 underline text-[var(--text-secondary)] hover:text-[var(--danger-text)] disabled:opacity-50">
+                              {u.suspended ? "Unsuspend" : "Suspend"}
                             </button>
                           )}
                         </td>

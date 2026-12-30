@@ -35,6 +35,12 @@ export const GUIDE: GuideSection[] = [
         steps: ["Pick the family you want. You can switch later from the same place.", "If you are new to both, pick EVM on Fuji (Avalanche's test network): it is the quickest to try."],
       },
       {
+        id: "wallet", title: "Get a wallet (only when you want to deploy)", family: "both", where: "Start screen → Sign in with email, then later the Deploy tab",
+        what: "A wallet is an account you control that holds funds and signs deployments. You do not need one to build, read the generated code, use templates or take the tour: sign in with your email for that. You need one only to put a contract or program on a network.",
+        steps: ["EVM chains: install MetaMask or Core (core.app), create a wallet, and write the recovery phrase on paper. Solana: install Phantom or Solflare.", "Test networks use free test coins. For Avalanche Fuji, get free test AVAX from the Core faucet (faucet.avax.network). For Solana devnet, use the Solana faucet or the airdrop button in your wallet.", "In Flava, open the Deploy tab and press Connect wallet when you are ready."],
+        careful: "Never share your recovery phrase with anyone, including Flava. Nobody legitimate will ever ask for it. Flava can't create or hold a wallet for you.",
+      },
+      {
         id: "template", title: "Start from a template", family: "both", where: "Top bar → Templates",
         what: "A template is a ready-made flow (a token, an NFT collection, a crowdfund, an escrow…). It is the fastest way to see what Flava does.",
         steps: ["Open Templates and pick one, for example ERC20 Token (EVM) or Counter (Solana).", "The blocks appear on the Canvas. Each block is a piece of the contract. Click one to change its settings.", "Rename the flow by clicking its title at the top left."],

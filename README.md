@@ -216,7 +216,7 @@ With accounts enabled, the server features that cost something to run need a sig
 - **Usage log** is the `usage` collection: one row per call (account, feature, time, HTTP status, duration). Only 2xx calls count toward a quota, so failed or invalid requests are free. Rows are kept until you delete them.
 - **Plans** are `free` and `pro`, with monthly limits (the month is UTC) in `src/server/plans.ts`, which is where to change the numbers. A user hitting a limit gets HTTP 402 (`code: "quota_exceeded"`) and a "Monthly limit reached" notice; an ended session gets 401 (`code: "signin_required"`) and returns to the sign-in screen with the canvas kept. Counting isn't atomic, so a burst of simultaneous calls can overshoot a limit by a few.
 - **Users see** their own usage under **Flows menu → Usage this month** (`GET /api/usage`).
-- **Admin:** set `ADMIN_ACCOUNTS` to a comma-separated list of wallet addresses (EVM or Solana). Those accounts get **Admin: usage and plans** in the Flows menu, which opens `/admin`: totals, per-account usage per feature, the latest calls, CSV exports (summary, or the raw call log) and a **Give Pro (30 days)** button. The same switch is `POST /api/admin/plan` with `{ owner, plan, days? }`; a payment webhook will call this later. A pro plan past `planUntil` counts as free.
+- **Admin:** set `ADMIN_ACCOUNTS` to a comma-separated list of wallet addresses (EVM or Solana) or email addresses. Those accounts get **Admin: usage, settings and codes** in the Flows menu (more admins can be made from the admin page; see "Admin settings" below), which opens `/admin`: totals, per-account usage per feature, the latest calls, CSV exports (summary, or the raw call log) and a **Give Pro (30 days)** button. The same switch is `POST /api/admin/plan` with `{ owner, plan, days? }`; a payment webhook will call this later. A pro plan past `planUntil` counts as free.
 
 ### AI cost, payments and the pricing page
 
@@ -225,6 +225,28 @@ With accounts enabled, the server features that cost something to run need a sig
 - **Limits** (free / pro per month): 100 / 5,000 compiles, 3 / 40 audits, 15 / 300 assistant messages, plus the others in `src/server/plans.ts`.
 - **Payments (Stripe, optional):** create a recurring monthly Price, set `STRIPE_SECRET_KEY`, `STRIPE_PRICE_PRO` and `STRIPE_WEBHOOK_SECRET`, and point a webhook at `/api/stripe/webhook` for `checkout.session.completed` and `customer.subscription.created/updated/deleted`. Without them the site runs and the Upgrade button says payments aren't switched on. Checkout and the billing portal are Stripe-hosted pages; no card data touches this app. The webhook verifies Stripe's signature, ignores out-of-order older events, and sets Pro to the end of the paid period plus 3 days of grace so a missed renewal event doesn't cut someone off. Cancelling keeps Pro until the period ends.
 - **`/pricing`** lists both plans from the live limits, upgrades through Stripe Checkout, and shows Manage billing to subscribers. The usage meter and the "limit reached" notice link to it.
+
+## Email sign-in (no wallet needed)
+
+People without a wallet can sign in with an email address: Flava emails a one-time link (works once, expires in 10 minutes). They can build, read the generated code, use templates and take the tour. They connect or create a wallet only when they want to deploy (the guide has a "Get a wallet" step). Flava does not create or hold wallets or keys for anyone.
+
+- Needs `RESEND_API_KEY`, `EMAIL_FROM` (a verified sender, e.g. `Flava <login@yourdomain>`) and `APP_URL` (e.g. `https://flavatech.net`) on the server. `RESEND_API_URL` can override the endpoint (must be public https). Without these the email box is hidden.
+- The link goes to `/?signin=<token>`; the page then POSTs the token, so mail scanners that only open links cannot use it up. Only a hash of the token is stored. The reply never reveals whether an address already has an account. Limits: 3 links per address per 10 minutes and 10 per IP per hour.
+- An email account is `mail:<address>`. After signing in it picks EVM or Solana on the start screen like anyone else. On a local dev server with the in-memory database and no email key, the link is shown on screen instead of emailed (never in production).
+
+## Admin settings, Pro codes and accounts
+
+`/admin` (for admins) has four tabs.
+
+- **Overview:** usage and accounts as before, plus an account search and per-account **Make admin / Remove admin** and **Suspend / Unsuspend**. A suspended account is signed out and refused by the server. Accounts in `ADMIN_ACCOUNTS` can't be demoted or suspended, and you can't remove your own admin rights or suspend yourself, so you can't lock everyone out.
+- **Settings:** (1) site controls: new sign-ups on/off, maintenance mode (server features refuse everyone except admins and a notice shows on every page), and an announcement banner; (2) plan limits per feature for Free and Pro (empty = unlimited), monitors kept and deployments kept; (3) chains: switch a chain off (hidden from pickers; new monitors and dashboard entries refused) or replace its RPC / explorer address (https and public only). Changes reach everyone within about 10 seconds. Only values that differ from the built-in defaults are stored. API: `GET/PUT /api/admin/settings`, public `GET /api/site`.
+- **Pro codes:** make one custom code (e.g. `LAUNCH30`) or up to 100 generated ones (`FLAVA-XXXX-XXXX-XXXX`) with days of Pro, total uses and an optional expiry; switch codes off. People enter a code under **Have a Pro code?** on the pricing page or the usage meter (`POST /api/redeem`). Days stack on any Pro time left; a person can use a code once; use counts are enforced atomically; people with an active subscription are told to keep the code. Admin API: `/api/admin/codes`.
+- **Teams:** every team with member and item counts, and delete.
+- **Feedback:** the inbox for the feedback form (below): filter by new/all and kind, mark done or reopen, delete.
+
+## Feedback form
+
+A **Feedback** button (top bar on wide screens, and the header of the guide and pricing pages) opens a form: kind (something broken, an idea, a question, something liked), a message of 5 to 2,000 characters, and an optional email for a reply (prefilled for email accounts). It works signed in or out and needs the database, so it is hidden when accounts aren't configured. Saved with each message: the page path (no query string), the chain type, the browser's user-agent text (200 characters), and the account if signed in. Limits: 6 messages per IP per hour and 15 per account per day, with a hidden honeypot field for bots. Admins read and triage messages in the **Feedback** tab on `/admin` (`GET/PATCH/DELETE /api/admin/feedback`); the form posts to `POST /api/feedback`.
 
 ## Start screen
 

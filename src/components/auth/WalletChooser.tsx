@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
-import { useAuthStore, type WalletFamily } from "@/lib/auth-store";
+import { useAuthStore, isEmailAccount, displayAddress, type WalletFamily } from "@/lib/auth-store";
+import { useChainsVersion } from "@/lib/site-store";
 import { useWalletStore } from "@/lib/wallet-store";
 import { chainFamilies } from "@/lib/chains";
 import { detectSolanaWallet } from "@/lib/solana-wallet";
@@ -31,7 +32,11 @@ function SolGlyph() {
  * When the server has no accounts set up there is nothing to sign in to, so the choice is just remembered.
  */
 export function WalletChooser() {
+  useChainsVersion(); // re-render when the admin's chain switches arrive
   const configured = useAuthStore((s) => s.configured);
+  const address = useAuthStore((s) => s.address);
+  const emailSignIn = useAuthStore((s) => s.emailSignIn);
+  const emailStart = useAuthStore((s) => s.emailStart);
   const busy = useAuthStore((s) => s.busy);
   const error = useAuthStore((s) => s.error);
   const signIn = useAuthStore((s) => s.signIn);
@@ -42,6 +47,10 @@ export function WalletChooser() {
   const [chainFamily, setChainFamily] = useState("avalanche");
   const [testnet, setTestnet] = useState(true);
   const [solName, setSolName] = useState<string | null>(null);
+  const [email, setEmail] = useState("");
+  const [sent, setSent] = useState<{ to: string; devLink?: string } | null>(null);
+  // Signed in by email (maybe on another device) but no chain type chosen yet: just ask for the chain type.
+  const emailUser = configured && isEmailAccount(address);
 
   useEffect(() => {
     // Wallet extensions inject a moment after load, so look again after mount.
@@ -55,8 +64,16 @@ export function WalletChooser() {
 
   function go() {
     if (family === "evm") setNetwork(chosen.key);
-    if (configured) void signIn(family);
+    if (configured && !emailUser) void signIn(family);
     else chooseFamily(family);
+  }
+
+  async function sendLink() {
+    // Remember the chain type now: the link may open in this same browser tab later.
+    if (family === "evm") setNetwork(chosen.key);
+    chooseFamily(family);
+    const r = await emailStart(email);
+    if (r.ok) setSent({ to: email.trim(), devLink: r.devLink });
   }
 
   const card = (active: boolean) =>
@@ -64,10 +81,14 @@ export function WalletChooser() {
       active ? "border-[var(--accent-avax)] bg-[var(--bg-raised)]" : "border-[var(--border-hairline)] hover:border-[var(--border-strong)]"
     }`;
 
-  const needsWallet = configured && family === "solana" && !solName;
+  const needsWallet = configured && !emailUser && family === "solana" && !solName;
   const cta = busy
     ? "Check your wallet…"
-    : !configured
+    : emailUser
+      ? family === "solana"
+        ? "Continue with Solana"
+        : "Continue with EVM"
+      : !configured
       ? family === "solana"
         ? "Continue with Solana"
         : "Continue with EVM"
@@ -147,6 +168,7 @@ export function WalletChooser() {
         ) : (
           <div className="mt-4 text-[12px] text-[var(--text-secondary)] leading-snug">
             {configured &&
+              !emailUser &&
               (solName ? (
                 <p>
                   Detected <span className="text-[var(--text-primary)] font-medium">{solName}</span>. Signing in proves you own the address and can&apos;t move funds.
@@ -168,6 +190,11 @@ export function WalletChooser() {
       </div>
 
       <div className="p-6 pt-4">
+        {emailUser && (
+          <p className="text-[12px] text-[var(--text-secondary)] mb-3 text-center" data-testid="email-user">
+            Signed in as <span className="text-[var(--text-primary)] font-medium">{displayAddress(address!)}</span>
+          </p>
+        )}
         <button
           onClick={go}
           disabled={busy || needsWallet}
@@ -176,6 +203,51 @@ export function WalletChooser() {
           {busy && <Loader2 size={14} className="animate-spin" />}
           {cta}
         </button>
+        {configured && emailSignIn && !emailUser && (
+          <div className="mt-5 pt-4 border-t border-[var(--border-hairline)]" data-testid="email-signin">
+            <p className="text-[12px] font-medium text-[var(--text-primary)]">No wallet yet? Sign in with your email</p>
+            <p className="text-[11px] text-[var(--text-tertiary)] mt-1 leading-snug">
+              Build, read the generated code and take the tour with just an email. Connect or create a wallet later, only when you&apos;re ready to deploy.{" "}
+              <a href="/guide#wallet" className="underline hover:text-[var(--text-primary)]">How do I get a wallet?</a>
+            </p>
+            {sent ? (
+              <div role="status" className="mt-2.5 text-[12px] text-[var(--text-secondary)]" data-testid="email-sent">
+                Check <span className="text-[var(--text-primary)]">{sent.to}</span> for a sign-in link. It works once and expires in 10 minutes.{" "}
+                {sent.devLink && (
+                  <a href={sent.devLink} className="underline text-[var(--accent-signal)]" data-testid="email-dev-link">
+                    (local dev: open the link)
+                  </a>
+                )}
+                <button onClick={() => setSent(null)} className="ml-1 underline text-[var(--text-tertiary)] hover:text-[var(--text-primary)]">
+                  Use a different email
+                </button>
+              </div>
+            ) : (
+              <form
+                className="mt-2.5 flex gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void sendLink();
+                }}
+              >
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  autoComplete="email"
+                  placeholder="you@example.com"
+                  aria-label="Email address"
+                  data-testid="email-input"
+                  className="flex-1 min-w-0 bg-[var(--bg-base)] border border-[var(--border-hairline)] rounded-lg px-3 py-2 text-[13px] text-[var(--text-primary)] outline-none focus:border-[var(--border-strong)]"
+                />
+                <button type="submit" disabled={busy || !email.trim()} data-testid="email-send" className="text-[12.5px] font-medium px-3 py-2 rounded-lg border border-[var(--border-strong)] text-[var(--text-primary)] hover:bg-[var(--bg-raised)] disabled:opacity-50">
+                  Email me a link
+                </button>
+              </form>
+            )}
+          </div>
+        )}
         <p className="text-[10.5px] text-[var(--text-tertiary)] mt-2.5 text-center">
           {configured ? "A free signature proves you own the wallet. No transaction, no fee." : "Accounts aren't enabled on this server, so nothing is stored about you."}
         </p>

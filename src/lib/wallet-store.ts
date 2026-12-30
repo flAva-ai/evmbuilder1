@@ -9,7 +9,7 @@ import {
   type Chain,
 } from "viem";
 import { avalancheFuji, avalanche } from "viem/chains";
-import { CHAINS } from "@/lib/chains";
+import { CHAINS, onChainsChanged } from "@/lib/chains";
 
 export { avalancheFuji, avalanche };
 
@@ -26,23 +26,28 @@ export interface NetworkConfig {
   custom?: boolean;
 }
 
-export const BUILTIN_NETWORKS: Record<string, NetworkConfig> = Object.fromEntries(
-  CHAINS.map((c) => [
-    c.key,
-    {
-      key: c.key,
-      label: c.label,
-      short: c.short,
-      // Use the same explorer and RPC the generated scripts use, so the UI and scripts agree.
-      chain: {
-        ...c.chain,
-        rpcUrls: { default: { http: [c.rpcUrl] } },
-        blockExplorers: { default: { name: "Explorer", url: c.explorer } },
-      } as Chain,
-      mainnet: c.mainnet,
-    } satisfies NetworkConfig,
-  ]),
-);
+function builtinNetworks(): Record<string, NetworkConfig> {
+  return Object.fromEntries(
+    CHAINS.map((c) => [
+      c.key,
+      {
+        key: c.key,
+        label: c.label,
+        short: c.short,
+        // Use the same explorer and RPC the generated scripts use, so the UI and scripts agree.
+        chain: {
+          ...c.chain,
+          rpcUrls: { default: { http: [c.rpcUrl] } },
+          blockExplorers: { default: { name: "Explorer", url: c.explorer } },
+        } as Chain,
+        mainnet: c.mainnet,
+      } satisfies NetworkConfig,
+    ]),
+  );
+}
+export const BUILTIN_NETWORKS: Record<string, NetworkConfig> = builtinNetworks();
+// An admin RPC/explorer override changes the shared chain list; refresh these copies in place so every importer sees it.
+onChainsChanged(() => Object.assign(BUILTIN_NETWORKS, builtinNetworks()));
 /** Kept for existing imports: the two built-in networks. */
 export const NETWORKS = BUILTIN_NETWORKS;
 

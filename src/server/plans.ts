@@ -47,7 +47,7 @@ export function nextMonthStart(now = Date.now()): number {
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1);
 }
 
-/** Accounts allowed to open /admin: ADMIN_ACCOUNTS is a comma-separated list of wallet addresses (EVM or Solana). */
+/** Accounts always allowed to open /admin: ADMIN_ACCOUNTS is a comma-separated list of wallet addresses (EVM or Solana) or email addresses. More admins can be added from /admin. */
 export function adminKeys(): Set<string> {
   const out = new Set<string>();
   for (const raw of (process.env.ADMIN_ACCOUNTS ?? "").split(",")) {
@@ -55,6 +55,8 @@ export function adminKeys(): Set<string> {
     if (!a) continue;
     if (/^0x[0-9a-fA-F]{40}$/.test(a)) out.add(a.toLowerCase());
     else if (/^sol:[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(a)) out.add(a);
+    else if (/^mail:[^\s@]+@[^\s@]+\.[^\s@]+$/i.test(a)) out.add(a.toLowerCase());
+    else if (/^[^\s@:]+@[^\s@]+\.[^\s@]+$/.test(a)) out.add(`mail:${a.toLowerCase()}`);
     else if (/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(a)) out.add(`sol:${a}`);
   }
   return out;

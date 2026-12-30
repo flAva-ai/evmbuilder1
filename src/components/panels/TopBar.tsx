@@ -10,6 +10,7 @@ import { useSavedFlowsStore } from "@/lib/saved-flows-store";
 import { TemplateMenuButton } from "./TemplateMenuButton";
 import { FlowsMenu, FlowsToast } from "./FlowsMenu";
 import { WalletButton } from "./WalletButton";
+import { FeedbackLink } from "@/components/FeedbackDialog";
 import { useTourStore } from "@/lib/tour-store";
 import { useWalletFamily } from "@/lib/auth-store";
 import { useSolanaImportStore } from "@/components/solana/SolanaImportDialog";
@@ -58,8 +59,8 @@ export function TopBar({ onOpenPalette, onOpenAssistant }: TopBarProps) {
   }
 
   return (
-    <header className="h-14 shrink-0 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] flex items-center justify-between px-3 sm:px-5 gap-2">
-      <div className="flex items-center gap-2 min-w-0">
+    <header className="min-h-14 shrink-0 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] flex flex-wrap items-center justify-between px-3 sm:px-5 py-1.5 gap-x-2 gap-y-1.5">
+      <div className="flex items-center gap-2 min-w-[150px]">
         <button
           onClick={onOpenPalette}
           className="lg:hidden flex items-center justify-center w-8 h-8 rounded-md border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] shrink-0"
@@ -104,7 +105,7 @@ export function TopBar({ onOpenPalette, onOpenAssistant }: TopBarProps) {
         </div>
       </div>
 
-      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+      <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
         {!solana && <button
           onClick={toggleDemo}
           title="Demo mode: mocks the AI Assistant and Audit with scripted responses — no API calls."
@@ -136,6 +137,7 @@ export function TopBar({ onOpenPalette, onOpenAssistant }: TopBarProps) {
         </button>
         <button onClick={() => useTourStore.getState().start(solana ? "solana" : "evm")} className="hidden md:inline-flex text-[11.5px] font-medium px-2.5 py-1.5 rounded-md border border-[var(--accent-signal)]/40 text-[var(--accent-signal)] hover:bg-[var(--accent-signal)]/10" data-testid="tour-start">Tour</button>
         <a href="/guide" className="hidden md:inline-flex text-[11.5px] font-medium px-2.5 py-1.5 rounded-md border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]" data-testid="guide-link">Guide</a>
+        <FeedbackLink className="hidden lg:inline-flex text-[11.5px] font-medium px-2.5 py-1.5 rounded-md border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]" />
         <FlowsMenu />
         <TemplateMenuButton compactLabel />
         <ThemeToggle compact />

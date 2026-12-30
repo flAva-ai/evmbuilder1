@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { withAdmin } from "@/server/http";
-import { PLAN_LIMITS, FEATURES, effectivePlan, type Feature } from "@/server/plans";
+import { FEATURES, effectivePlan, isAdmin, type Feature } from "@/server/plans";
+import { loadSettings } from "@/server/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +31,7 @@ export const GET = (req: NextRequest) =>
       return new NextResponse(body, { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="flava-usage-${events ? "events" : "summary"}-${days}d.csv"`, "Cache-Control": "no-store" } });
     }
 
+    const limits = (await loadSettings(db)).limits;
     const [users, report, recent] = await Promise.all([db.listUsers(1000), db.usageReport(since), db.usageEvents({ since, limit: 100 })]);
     const perUser = new Map<string, { calls: number; errors: number; byFeature: Record<string, number>; lastAt: number; usd: number }>();
     let totalUsd = 0;
@@ -48,10 +50,10 @@ export const GET = (req: NextRequest) =>
     return NextResponse.json({
       days,
       since,
-      features: Object.fromEntries((Object.keys(FEATURES) as Feature[]).map((f) => [f, { label: FEATURES[f], free: PLAN_LIMITS.free[f], pro: PLAN_LIMITS.pro[f] }])),
+      features: Object.fromEntries((Object.keys(FEATURES) as Feature[]).map((f) => [f, { label: FEATURES[f], free: limits.free[f], pro: limits.pro[f] }])),
       totals,
       totalUsd,
-      users: users.map((u) => ({ owner: u._id, family: u.family, plan: effectivePlan(u, now), storedPlan: u.plan, planUntil: u.planUntil, createdAt: u.createdAt, lastLoginAt: u.lastLoginAt, loginCount: u.loginCount, ...(perUser.get(u._id) ?? { calls: 0, errors: 0, byFeature: {}, lastAt: 0, usd: 0 }) })),
+      users: users.map((u) => ({ owner: u._id, family: u.family, email: u.family === "email" ? u.address : null, admin: isAdmin(u._id) || !!u.admin, envAdmin: isAdmin(u._id), suspended: !!u.suspended, plan: effectivePlan(u, now), storedPlan: u.plan, planUntil: u.planUntil, createdAt: u.createdAt, lastLoginAt: u.lastLoginAt, loginCount: u.loginCount, ...(perUser.get(u._id) ?? { calls: 0, errors: 0, byFeature: {}, lastAt: 0, usd: 0 }) })),
       recent,
     });
   });

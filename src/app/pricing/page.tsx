@@ -2,6 +2,8 @@
 
 import { ThemeToggle } from "@/components/ThemeToggle";
 import Link from "next/link";
+import { RedeemCode } from "@/components/auth/RedeemCode";
+import { FeedbackLink } from "@/components/FeedbackDialog";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 interface PlanInfo {
@@ -133,7 +135,10 @@ export default function PricingPage() {
           <Link href="/" className="text-[12px] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] underline">
             Back to the builder
           </Link>
-          <ThemeToggle />
+          <span className="flex items-center gap-3">
+            <FeedbackLink className="text-[12px] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] underline" />
+            <ThemeToggle />
+          </span>
         </div>
         <h1 className="mt-4 text-[26px] sm:text-[30px] font-semibold tracking-tight">Plans</h1>
         <p className="mt-2 text-[14px] text-[var(--text-secondary)] max-w-xl leading-relaxed">The canvas, code view, imports and saved flows are free for everyone. Plans set how much of the compile, AI and Solana lookup features you get each month.</p>
@@ -168,6 +173,8 @@ export default function PricingPage() {
           ))}
           {!plans && !error && <p className="text-[13px] text-[var(--text-tertiary)]">Loading…</p>}
         </div>
+
+        {signedIn && !accountsOff && <RedeemCode onRedeemed={() => void loadUsage()} />}
 
         <ul className="mt-6 space-y-1 text-[11.5px] text-[var(--text-tertiary)] leading-snug">
           <li>Limits are per month and reset on the 1st (UTC). Unused calls don&apos;t roll over.</li>

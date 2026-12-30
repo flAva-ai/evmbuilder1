@@ -28,6 +28,8 @@ This file is meant for the GitHub repo: milestones in the order they shipped, th
 | 16 | Cloud Anchor builds via a self-hosted builder (`builder/`) |
 | 17 | One-click Watch on the dashboard, team activity log, Linea and Scroll, escrow and time-vault Solana templates, `/guide` first-time walkthrough |
 | 18 | Interactive guided tour on the canvas: build and deploy a first contract (EVM) or program (Solana), with spotlight and "Do it for me" |
+| 19 | Email sign-in (one-time link, no wallet until deploy), Pro codes (days of Pro), admin Settings (site controls, plan limits, chains/RPC), account search, make-admin and suspend, team admin |
+| 20 | Feedback form (signed in or out) with an admin inbox |
 
 ## Tool status
 
@@ -84,6 +86,7 @@ Legend: **Tested** = automated test passes. **Mock only** = tested against a sta
 
 ## Before announcing
 
+0. Set `RESEND_API_KEY`, `EMAIL_FROM` and `APP_URL` on Vercel and send one real sign-in email (the send path was only tested against a stand-in for Resend).
 1. Deploy the current build and set `CRON_SECRET` in Vercel.
 2. One real Fuji deploy, explorer verify, webhook alert and Vercel publish.
 3. One real `anchor build` through `builder/` (in a locked-down container).

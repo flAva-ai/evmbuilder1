@@ -1,0 +1,130 @@
+import type { FlowDb, Plan, SettingsDoc } from "./flow-db";
+import { FEATURES, PLAN_LIMITS, MONITOR_LIMITS, DEPLOYMENT_LIMITS, isFeature, type Feature } from "./plans";
+import { CHAIN_BY_KEY, applyChainOverrides } from "@/lib/chains";
+import { HttpError } from "./flows-service";
+import { assertPublicHttps } from "./explorer-verify";
+
+/** Settings with every gap filled from the built-in defaults. */
+export interface Resolved {
+  limits: Record<Plan, Record<Feature, number | null>>;
+  monitors: Record<Plan, number>;
+  deployments: Record<Plan, number>;
+  chains: NonNullable<SettingsDoc["chains"]>;
+  site: { signupsOpen: boolean; maintenance: boolean; banner: string; bannerLevel: "info" | "warning" };
+  raw: SettingsDoc | null;
+}
+
+export function resolve(doc: SettingsDoc | null): Resolved {
+  const limits = { free: { ...PLAN_LIMITS.free }, pro: { ...PLAN_LIMITS.pro } } as Resolved["limits"];
+  for (const plan of ["free", "pro"] as const) {
+    for (const [f, v] of Object.entries(doc?.planLimits?.[plan] ?? {})) if (isFeature(f)) limits[plan][f] = v;
+  }
+  return {
+    limits,
+    monitors: { free: doc?.monitorLimits?.free ?? MONITOR_LIMITS.free, pro: doc?.monitorLimits?.pro ?? MONITOR_LIMITS.pro },
+    deployments: { free: doc?.deploymentLimits?.free ?? DEPLOYMENT_LIMITS.free, pro: doc?.deploymentLimits?.pro ?? DEPLOYMENT_LIMITS.pro },
+    chains: doc?.chains ?? {},
+    site: { signupsOpen: doc?.site?.signupsOpen !== false, maintenance: doc?.site?.maintenance === true, banner: doc?.site?.banner ?? "", bannerLevel: doc?.site?.bannerLevel === "warning" ? "warning" : "info" },
+    raw: doc,
+  };
+}
+
+const TTL_MS = 10_000;
+const g = globalThis as unknown as { __afbSettings?: { at: number; value: Resolved } };
+
+/** Settings are read on most requests, so each server process keeps them for a few seconds. Saving clears the copy on that process. */
+export async function loadSettings(db: FlowDb, now = Date.now()): Promise<Resolved> {
+  const hit = g.__afbSettings;
+  if (hit && now - hit.at < TTL_MS) return hit.value;
+  let value: Resolved;
+  try {
+    value = resolve(await db.getSettings());
+  } catch (e) {
+    console.error("settings load failed", e);
+    return hit?.value ?? resolve(null); // never let a settings problem take the site down
+  }
+  applyChainOverrides(value.chains);
+  g.__afbSettings = { at: now, value };
+  return value;
+}
+export function clearSettingsCache() {
+  g.__afbSettings = undefined;
+}
+
+const int = (v: unknown, what: string, max = 10_000_000): number => {
+  const n = typeof v === "string" && v.trim() !== "" ? Number(v) : v;
+  if (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > max) throw new HttpError(400, `${what} must be a whole number from 0 to ${max.toLocaleString("en-US")}.`);
+  return n;
+};
+
+/** Checks what the admin sent and returns the document to store. Throws a plain 400 on anything odd. */
+export async function validateSettings(input: unknown, by: string, now = Date.now()): Promise<SettingsDoc> {
+  const b = input as Record<string, unknown> | null;
+  if (!b || typeof b !== "object") throw new HttpError(400, "Send the settings as JSON.");
+  const out: SettingsDoc = { _id: "settings", updatedAt: now, updatedBy: by };
+
+  if (b.planLimits !== undefined) {
+    const pl = b.planLimits as Record<string, Record<string, unknown>>;
+    out.planLimits = {};
+    for (const plan of ["free", "pro"] as const) {
+      const row = pl?.[plan];
+      if (row === undefined) continue;
+      if (!row || typeof row !== "object") throw new HttpError(400, `Limits for ${plan} are invalid.`);
+      const clean: Record<string, number | null> = {};
+      for (const [f, v] of Object.entries(row)) {
+        if (!isFeature(f)) throw new HttpError(400, `Unknown feature "${f}".`);
+        clean[f] = v === null || v === "" ? null : int(v, `${FEATURES[f]} limit`);
+      }
+      out.planLimits[plan] = clean;
+    }
+  }
+  for (const key of ["monitorLimits", "deploymentLimits"] as const) {
+    if (b[key] === undefined) continue;
+    const row = b[key] as Record<string, unknown>;
+    out[key] = {};
+    for (const plan of ["free", "pro"] as const) if (row?.[plan] !== undefined) out[key]![plan] = int(row[plan], `${key === "monitorLimits" ? "Monitor" : "Deployment"} limit`, 100_000);
+  }
+  if (b.chains !== undefined) {
+    const ch = b.chains as Record<string, Record<string, unknown>>;
+    out.chains = {};
+    for (const [k, v] of Object.entries(ch ?? {})) {
+      if (!CHAIN_BY_KEY[k]) throw new HttpError(400, `Unknown chain "${k}".`);
+      const o: NonNullable<SettingsDoc["chains"]>[string] = {};
+      if (v?.enabled !== undefined) o.enabled = v.enabled !== false;
+      if (typeof v?.rpcUrl === "string" && v.rpcUrl.trim()) {
+        const u = await assertPublicHttps(v.rpcUrl.trim(), `${k} RPC address`);
+        if (u.username || u.password) throw new HttpError(400, "RPC addresses can't contain a username or password.");
+        o.rpcUrl = v.rpcUrl.trim();
+      }
+      if (typeof v?.explorer === "string" && v.explorer.trim()) {
+        const u = await assertPublicHttps(v.explorer.trim(), `${k} explorer address`);
+        if (u.username || u.password) throw new HttpError(400, "Explorer addresses can't contain a username or password.");
+        o.explorer = v.explorer.trim().replace(/\/+$/, "");
+      }
+      if (Object.keys(o).length) out.chains[k] = o;
+    }
+  }
+  if (b.site !== undefined) {
+    const s = b.site as Record<string, unknown>;
+    out.site = {};
+    if (s.signupsOpen !== undefined) out.site.signupsOpen = s.signupsOpen !== false;
+    if (s.maintenance !== undefined) out.site.maintenance = s.maintenance === true;
+    if (s.banner !== undefined) {
+      if (typeof s.banner !== "string" || s.banner.length > 300) throw new HttpError(400, "The banner text must be 300 characters or fewer.");
+      out.site.banner = s.banner.trim();
+    }
+    if (s.bannerLevel !== undefined) out.site.bannerLevel = s.bannerLevel === "warning" ? "warning" : "info";
+  }
+  return out;
+}
+
+/** Saves the settings document as sent: every section replaces the stored one; sections not sent are kept. */
+export async function saveSettings(db: FlowDb, input: unknown, by: string) {
+  const next = await validateSettings(input, by);
+  const prev = (await db.getSettings()) ?? ({ _id: "settings" } as SettingsDoc);
+  const merged: SettingsDoc = { ...prev, ...next };
+  for (const k of ["planLimits", "monitorLimits", "deploymentLimits", "chains", "site"] as const) if (next[k] === undefined && prev[k] !== undefined) (merged as unknown as Record<string, unknown>)[k] = prev[k];
+  await db.putSettings(merged);
+  clearSettingsCache();
+  return loadSettings(db);
+}

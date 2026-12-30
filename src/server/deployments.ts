@@ -32,6 +32,7 @@ export async function parseDeploymentInput(raw: unknown): Promise<DeploymentInpu
       out.rpcUrl = rpcUrl;
       out.chainId = chainId;
     } else if (!CHAIN_BY_KEY[network]) throw new HttpError(400, "Pick a network.");
+    else if (CHAIN_BY_KEY[network].disabled) throw new HttpError(400, "That network is switched off right now.");
     else out.chainId = CHAIN_BY_KEY[network].chain.id;
     const abi = b.abi;
     if (abi !== undefined && abi !== null) {
