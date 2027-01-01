@@ -8,7 +8,7 @@ import { HttpError } from "./flows-service";
  * request and never stored or logged.
  */
 
-export type Provider = "etherscan" | "snowtrace" | "custom";
+export type Provider = "etherscan" | "snowtrace" | "sourcify" | "custom";
 
 const DEFAULTS = {
   etherscan: () => process.env.AFB_ETHERSCAN_API ?? "https://api.etherscan.io/v2/api",
@@ -57,6 +57,28 @@ export async function assertPublicHttps(raw: string, what = "explorer API addres
     throw new HttpError(400, `Couldn't find that ${what}.`);
   }
   return u;
+}
+
+/** Sourcify needs no key and works for any chain it supports. Override with AFB_SOURCIFY_API (a public https address). */
+async function sourcifyBase(): Promise<string> {
+  const u = await assertPublicHttps(process.env.AFB_SOURCIFY_API ?? "https://sourcify.dev/server", "Sourcify address");
+  return u.toString().replace(/\/$/, "");
+}
+
+/** Sourcify answers JSON errors as { message, customCode }. */
+async function sourcifyCall(url: string, init: RequestInit): Promise<{ status: number; body: Record<string, unknown> }> {
+  let res: Response;
+  try {
+    res = await fetch(url, { ...init, redirect: "error", signal: AbortSignal.timeout(25_000) });
+  } catch {
+    throw new HttpError(502, "Couldn't reach Sourcify. Try again in a moment.");
+  }
+  const text = await res.text();
+  try {
+    return { status: res.status, body: JSON.parse(text) as Record<string, unknown> };
+  } catch {
+    throw new HttpError(502, `Sourcify sent an unexpected reply (HTTP ${res.status}).`);
+  }
 }
 
 async function endpoint(t: VerifyTarget): Promise<URL> {
@@ -112,6 +134,19 @@ export interface SubmitInput extends VerifyTarget {
 export async function submitVerification(i: SubmitInput): Promise<{ guid: string } | { alreadyVerified: true }> {
   const built = buildVerificationInput(i.code, i.contractName);
   if ("error" in built) throw new HttpError(400, built.error);
+  if (i.provider === "sourcify") {
+    const base = await sourcifyBase();
+    const { status, body } = await sourcifyCall(`${base}/v2/verify/${i.chainId}/${i.address}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ stdJsonInput: JSON.parse(built.standardJson), compilerVersion: built.compilerVersion, contractIdentifier: built.contractName }),
+    });
+    const message = String(body.message ?? "");
+    if (/already verified/i.test(message) || body.customCode === "already_verified") return { alreadyVerified: true };
+    const id = body.verificationId;
+    if (status >= 200 && status < 300 && typeof id === "string" && /^[A-Za-z0-9-]{8,64}$/.test(id)) return { guid: id };
+    throw new HttpError(422, message || "Sourcify refused the request.");
+  }
   const url = await endpoint(i);
   const args = i.constructorArgs.replace(/^0x/, "");
   const body = new URLSearchParams({
@@ -140,6 +175,16 @@ export async function submitVerification(i: SubmitInput): Promise<{ guid: string
 export type CheckResult = { state: "pending" | "verified" | "failed"; message: string };
 
 export async function checkVerification(t: VerifyTarget, guid: string): Promise<CheckResult> {
+  if (t.provider === "sourcify") {
+    if (!/^[A-Za-z0-9-]{8,64}$/.test(guid)) throw new HttpError(400, "That isn't a Sourcify verification id.");
+    const { status, body } = await sourcifyCall(`${await sourcifyBase()}/v2/verify/${guid}`, { method: "GET" });
+    if (status === 404) return { state: "failed", message: "Sourcify doesn't know that verification. Submit it again." };
+    if (body.isJobCompleted !== true) return { state: "pending", message: "Sourcify is checking the code." };
+    const contract = body.contract as { match?: string | null } | undefined;
+    if (contract?.match) return { state: "verified", message: contract.match === "exact_match" ? "Verified on Sourcify (exact match)." : "Verified on Sourcify (the code matches; the comments or metadata differ)." };
+    const err = body.error as { message?: string } | undefined;
+    return { state: "failed", message: explainExplorerError(err?.message ?? "Sourcify couldn't match this code to what is on chain. Check the address, the chain, and that this is the code you deployed.") };
+  }
   const url = await endpoint(t);
   url.searchParams.set("module", "contract");
   url.searchParams.set("action", "checkverifystatus");

@@ -6,6 +6,7 @@ import { connectSolana, detectSolanaWallet, signTransactionsWithWallet, type Det
 import type { DeployCluster } from "@/lib/solana/deploy";
 import { tokenProblems, type LaunchResult, type TokenParams } from "@/lib/solana/token";
 import { SimResult } from "./SimResult";
+import { SolanaToken2022 } from "./SolanaToken2022";
 import type { SolSimulation } from "@/lib/solana/deploy";
 import { Box, Busy, Note, Row, btnCls, inputCls, label, primaryBtn } from "../tools/parts";
 
@@ -16,6 +17,7 @@ const loadToken = () => import("@/lib/solana/token");
 const explorer = (a: string, c: Cluster, kind: "address" | "tx" = "address") => `https://explorer.solana.com/${kind}/${a}${c === "mainnet" ? "" : `?cluster=${c}`}`;
 
 export function SolanaToken() {
+  const [kind, setKind] = useState<"standard" | "ext">("standard");
   const [cluster, setCluster] = useState<Cluster>("devnet");
   const [p, setP] = useState<TokenParams>({ name: "My Token", symbol: "MTK", uri: "", decimals: 9, supply: "1000000", revokeMint: false, revokeFreeze: true });
   const set = <K extends keyof TokenParams>(k: K, v: TokenParams[K]) => setP((x) => ({ ...x, [k]: v }));
@@ -77,7 +79,16 @@ export function SolanaToken() {
     }
   }
 
+  const picker = (
+    <div className="max-w-3xl mb-3 flex items-center gap-2" role="group" aria-label="Token type">
+      <button className={btnCls + (kind === "standard" ? " ring-1 ring-[var(--text-secondary)]" : "")} onClick={() => setKind("standard")} aria-pressed={kind === "standard"} data-testid="stok-kind-standard">Standard token</button>
+      <button className={btnCls + (kind === "ext" ? " ring-1 ring-[var(--text-secondary)]" : "")} onClick={() => setKind("ext")} aria-pressed={kind === "ext"} data-testid="stok-kind-ext">Token Extensions (transfer fee, soulbound)</button>
+    </div>
+  );
+  if (kind === "ext") return <>{picker}<SolanaToken2022 /></>;
   return (
+    <>
+    {picker}
     <div className="space-y-4 max-w-3xl" data-testid="sol-token">
       <p className="text-[12px] text-[var(--text-secondary)] leading-relaxed">Create a standard SPL token with a name and symbol that wallets show. You get the whole supply in your wallet. No program is needed.</p>
       <div className="grid sm:grid-cols-2 gap-3">
@@ -157,5 +168,6 @@ export function SolanaToken() {
         </Box>
       )}
     </div>
+    </>
   );
 }

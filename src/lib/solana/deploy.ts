@@ -1,4 +1,5 @@
 import { Connection, Keypair, PublicKey, Transaction, type TransactionInstruction } from "@solana/web3.js";
+import { withPriorityFee } from "./priority";
 import {
   BUFFER_HEADER_BYTES,
   LOADER_V3,
@@ -104,6 +105,8 @@ interface Ctx {
   wallet: WalletSigner;
   emit: (e: DeployEvent) => void;
   signal?: AbortSignal;
+  /** Priority fee in micro-lamports per compute unit (0 or unset: none). */
+  priority?: number;
 }
 
 function checkAbort(ctx: Ctx) {
@@ -155,7 +158,8 @@ export async function simulateInstructions(conn: Connection, payer: PublicKey, i
   }
 }
 
-async function sendAndConfirm(ctx: Ctx, ixs: TransactionInstruction[], localSigners: Keypair[]): Promise<string> {
+async function sendAndConfirm(ctx: Ctx, rawIxs: TransactionInstruction[], localSigners: Keypair[]): Promise<string> {
+  const ixs = withPriorityFee(rawIxs, ctx.priority);
   // Pre-flight: a transaction that is going to fail is stopped before the wallet is asked to sign it.
   const pre = await simulateInstructions(ctx.conn, ctx.wallet.publicKey, ixs);
   if (pre && !pre.ok) throw new Error(pre.reason ?? "The network says this transaction would fail.");
@@ -225,7 +229,7 @@ async function writeChunks(ctx: Ctx, buffer: PublicKey, bytes: Uint8Array, indic
       const txs = group.map((idx) => {
         const offset = idx * WRITE_CHUNK_BYTES;
         const chunk = bytes.subarray(offset, Math.min(bytes.length, offset + WRITE_CHUNK_BYTES));
-        return new Transaction({ feePayer: ctx.wallet.publicKey, blockhash, lastValidBlockHeight }).add(writeInstruction(buffer, ctx.wallet.publicKey, offset, chunk));
+        return new Transaction({ feePayer: ctx.wallet.publicKey, blockhash, lastValidBlockHeight }).add(...withPriorityFee([writeInstruction(buffer, ctx.wallet.publicKey, offset, chunk)], ctx.priority));
       });
       const signed = await ctx.wallet.signAll(txs);
       const sigs: string[] = [];
@@ -286,10 +290,12 @@ export interface DeployOptions {
   resumeBuffer?: PublicKey;
   emit: (e: DeployEvent) => void;
   signal?: AbortSignal;
+  /** Priority fee in micro-lamports per compute unit. Unset or 0 sends no priority fee. */
+  priorityMicroLamports?: number;
 }
 
 export async function deployProgram(o: DeployOptions): Promise<DeployResult> {
-  const ctx: Ctx = { conn: o.conn, wallet: o.wallet, emit: o.emit, signal: o.signal };
+  const ctx: Ctx = { conn: o.conn, wallet: o.wallet, emit: o.emit, signal: o.signal, priority: o.priorityMicroLamports };
   const { emit } = ctx;
   const payer = o.wallet.publicKey;
   const len = o.program.length;
@@ -412,6 +418,6 @@ export function explorerAddress(addr: string, cluster: DeployCluster): string {
 }
 
 /** Sends one transaction made of `ixs`, signed by the wallet, and waits for it to confirm. */
-export async function sendInstructions(conn: Connection, wallet: WalletSigner, ixs: TransactionInstruction[], localSigners: Keypair[] = []): Promise<string> {
-  return sendAndConfirm({ conn, wallet, emit: () => {} }, ixs, localSigners);
+export async function sendInstructions(conn: Connection, wallet: WalletSigner, ixs: TransactionInstruction[], localSigners: Keypair[] = [], priorityMicroLamports?: number): Promise<string> {
+  return sendAndConfirm({ conn, wallet, emit: () => {}, priority: priorityMicroLamports }, ixs, localSigners);
 }

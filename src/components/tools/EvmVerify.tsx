@@ -8,7 +8,7 @@ import { guardedFetch } from "@/lib/api-client";
 import { useInteractStore } from "@/lib/evm/interact-store";
 import { Box, Busy, Note, btnCls, inputCls, label, primaryBtn } from "./parts";
 
-type Provider = "etherscan" | "snowtrace" | "custom";
+type Provider = "etherscan" | "snowtrace" | "sourcify" | "custom";
 type State = { kind: "idle" } | { kind: "submitting" } | { kind: "pending"; message: string } | { kind: "verified"; message: string } | { kind: "failed"; message: string };
 
 const selectCls = inputCls + " flex-none";
@@ -36,7 +36,7 @@ export function EvmVerify({ code, contractName }: { code: string; contractName: 
   const chain = CHAINS.find((c) => c.key === chainKey);
   const chainId = chain ? chain.chain.id : Number(otherId);
   const target = { provider, chainId, apiKey, apiUrl: provider === "custom" ? apiUrl : undefined };
-  const needsKey = provider !== "snowtrace";
+  const needsKey = provider !== "snowtrace" && provider !== "sourcify";
   const valid = /^0x[0-9a-fA-F]{40}$/.test(address.trim()) && Number.isInteger(chainId) && chainId > 0 && (!needsKey || apiKey.trim() !== "") && (provider !== "custom" || apiUrl.trim() !== "");
 
   const pickChain = (k: string) => {
@@ -104,6 +104,7 @@ export function EvmVerify({ code, contractName }: { code: string; contractName: 
           <select className={selectCls + " w-full"} value={provider} onChange={(e) => setProvider(e.target.value as Provider)} data-testid="verify-provider">
             <option value="etherscan">Etherscan family (one API key)</option>
             <option value="snowtrace">Snowtrace (no key)</option>
+            <option value="sourcify">Sourcify (free, no key, any chain)</option>
             <option value="custom">Custom (Etherscan-style API)</option>
           </select>
         </div>
@@ -124,6 +125,11 @@ export function EvmVerify({ code, contractName }: { code: string; contractName: 
           <div className={label}>Contract address</div>
           <input className={inputCls + " w-full"} value={address} onChange={(e) => setAddress(e.target.value)} placeholder="0x…" data-testid="verify-address" />
         </div>
+        {provider === "sourcify" && (
+          <p className="sm:col-span-2 text-[11px] text-[var(--text-tertiary)]" data-testid="verify-sourcify-note">
+            Sourcify is an open, free source registry that many explorers and wallets read from. It works out the constructor arguments from the deployment itself, so the box below isn&apos;t used. View the result at repo.sourcify.dev.
+          </p>
+        )}
         <div className="sm:col-span-2">
           <div className={label}>Constructor arguments (ABI-encoded hex, empty if none)</div>
           <input className={inputCls + " w-full"} value={args} onChange={(e) => setArgs(e.target.value)} data-testid="verify-args" />

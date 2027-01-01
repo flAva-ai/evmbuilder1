@@ -5,7 +5,7 @@ import { lintAnchor } from "@/lib/lint/anchor-lint";
 import { trackDeploy } from "@/lib/analytics";
 import { recordDeployment } from "@/lib/deployments";
 import { buildInCloud, cloudBuildAvailable } from "@/lib/solana/cloud-build";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Check, ExternalLink, KeyRound, Loader2, Rocket, Upload, Wallet as WalletIcon } from "lucide-react";
 import type { Keypair, PublicKey } from "@solana/web3.js";
 import type { AnchorResult } from "@/lib/solana/anchor-compiler";
@@ -14,6 +14,8 @@ import { downloadBlob } from "@/lib/export-project";
 import { connectSolana, detectSolanaWallet, signTransactionsWithWallet, type DetectedSolanaWallet } from "@/lib/solana-wallet";
 import { fetchDeployCost, formatSol, type DeployCostResponse } from "@/lib/solana-api";
 import { PROGRAM_ACCOUNT_BYTES } from "@/lib/solana/loader-v3";
+import { PriorityFeePicker } from "./PriorityFeePicker";
+import { DEFAULT_UNIT_LIMIT, priorityLamports } from "@/lib/solana/priority";
 import type { DeployCluster, DeployEvent, DeployResult } from "@/lib/solana/deploy";
 
 const loadWeb3 = () => import("@solana/web3.js");
@@ -44,6 +46,9 @@ function Card({ n, title, children }: { n: number; title: string; children: Reac
 export function SolanaDeployPanel({ result, programNodeId }: { result: AnchorResult; programNodeId: string | null }) {
   const updateNodeData = useFlowStore((s) => s.updateNodeData);
   const [cluster, setCluster] = useState<DeployCluster>("devnet");
+  /** Priority fee in micro-lamports per unit; 0 none; null while the custom box is invalid. */
+  const [priority, setPriority] = useState<number | null>(0);
+  const onPriority = useCallback((m: number | null) => setPriority(m), []);
   const [so, setSo] = useState<{ name: string; bytes: Uint8Array } | null>(null);
   const [soError, setSoError] = useState<string | null>(null);
   const [cloud, setCloud] = useState<{ available: boolean; busy: boolean; log: string; status: string; error: string | null }>({ available: false, busy: false, log: "", status: "", error: null });
@@ -148,7 +153,8 @@ export function SolanaDeployPanel({ result, programNodeId }: { result: AnchorRes
     return () => { cancelled = true; };
   }, [quoteKey, cluster, len, maxLen]);
   const q = quote?.key === quoteKey ? quote : null;
-  const needed = q?.data ? (isUpgrade ? q.data.lamports.bufferRent + q.data.lamports.fees : q.data.lamports.peakBalance) : null;
+  const priorityExtra = q?.data && priority ? priorityLamports(priority, DEFAULT_UNIT_LIMIT) * q.data.transactions : 0;
+  const needed = q?.data ? (isUpgrade ? q.data.lamports.bufferRent + q.data.lamports.fees : q.data.lamports.peakBalance) + priorityExtra : null;
   const short = lamportsNow !== null && needed !== null && lamportsNow < needed;
 
   async function pickSo(file: File | undefined) {
@@ -239,6 +245,7 @@ export function SolanaDeployPanel({ result, programNodeId }: { result: AnchorRes
         resumeBuffer: resumeBuffer ? new web3.PublicKey(resumeBuffer) : undefined,
         emit: onEvent,
         signal: abort.current.signal,
+        priorityMicroLamports: priority ?? 0,
       });
       setDone(res);
       trackDeploy({ family: "solana", network: cluster, ok: true, ref: programId, label: result.programName });
@@ -276,9 +283,10 @@ export function SolanaDeployPanel({ result, programNodeId }: { result: AnchorRes
     if (!isUpgrade && !keypair) b.push("Choose the program keypair, or generate one.");
     if (idMismatch) b.push("The keypair doesn't match the program ID in the diagram.");
     if (!wallet) b.push("Connect your wallet.");
+    if (priority === null) b.push("Fix the priority fee, or set it to None.");
     if (short) b.push("Your wallet balance is too low.");
     return b;
-  }, [compileOk, so, isUpgrade, keypair, idMismatch, wallet, short]);
+  }, [compileOk, so, isUpgrade, keypair, idMismatch, wallet, short, priority]);
 
   return (
     <div className="h-full overflow-y-auto thin-scroll" data-testid="solana-deploy" data-tour="deploy-panel">
@@ -372,6 +380,9 @@ export function SolanaDeployPanel({ result, programNodeId }: { result: AnchorRes
               <dt className="text-[var(--text-tertiary)]">Wallet needs</dt><dd className="font-mono text-[var(--text-primary)]">{formatSol(needed ?? 0)} SOL</dd>
             </dl>
           )}
+          <div className="mt-3">
+            <PriorityFeePicker cluster={cluster} onChange={onPriority} transactions={q?.data?.transactions} disabled={running} />
+          </div>
           {short && <p role="alert" className="text-[12px] text-[var(--accent-warn)] mt-2">Your wallet has less than that. Use “Get test SOL” or faucet.solana.com.</p>}
           <p className="text-[10.5px] text-[var(--text-tertiary)] mt-2">A program account alone is {PROGRAM_ACCOUNT_BYTES} bytes; the rest is its data account. Figures use live rent from the network.</p>
         </Card>

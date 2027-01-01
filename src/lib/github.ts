@@ -134,6 +134,21 @@ jobs:
       - run: npx hardhat test
 `;
 
+/** Slither (Trail of Bits) can't run inside Flava, so exported projects get a workflow that runs it on every push. */
+export const EVM_SLITHER = `name: Slither
+on:
+  push:
+  pull_request:
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: crytic/slither-action@v0.4.0
+        with:
+          fail-on: high
+`;
+
 export const SOLANA_CI = `name: CI
 on:
   push:

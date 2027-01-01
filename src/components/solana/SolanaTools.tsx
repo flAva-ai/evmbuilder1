@@ -11,17 +11,23 @@ import { validateProgramBinary } from "@/lib/solana/deploy";
 import { MAX_PROGRAM_BYTES, programCost, rentFor, sizeTips, sol } from "@/lib/solana/costs";
 import { Monitor } from "../tools/Monitor";
 import { SolanaAuthority } from "./SolanaAuthority";
+import { SolanaVerifyBuild } from "./SolanaVerifyBuild";
 import { SolanaToken } from "./SolanaToken";
+import { SolanaNft } from "./SolanaNft";
+import { SolanaMultisend } from "./SolanaMultisend";
 import { SolanaDapp, SolanaGithub } from "./SolanaShip";
 import { Box, FilePreview, Note, Row, SubTabs, btnCls, label } from "../tools/parts";
 
-type Id = "tests" | "size" | "authority" | "monitor" | "token" | "dapp" | "github";
+type Id = "nft" | "send" | "tests" | "size" | "authority" | "verify" | "monitor" | "token" | "dapp" | "github";
 const TABS: { id: Id; label: string }[] = [
   { id: "tests", label: "Tests" },
   { id: "size", label: "Size and cost" },
   { id: "authority", label: "Authority" },
+  { id: "verify", label: "Verify build" },
   { id: "monitor", label: "Monitor" },
   { id: "token", label: "Token launcher" },
+  { id: "nft", label: "NFT" },
+  { id: "send", label: "Send tokens" },
   { id: "dapp", label: "dApp front end" },
   { id: "github", label: "GitHub" },
 ];
@@ -152,8 +158,11 @@ export function SolanaTools({ result }: { result: AnchorResult }) {
         {tab === "tests" && <Tests result={result} />}
         {tab === "size" && <Size result={result} />}
         {tab === "authority" && <SolanaAuthority result={result} />}
+        {tab === "verify" && <SolanaVerifyBuild result={result} />}
         {tab === "monitor" && <Monitor family="solana" defaultTarget={result.programId} />}
         {tab === "token" && <SolanaToken />}
+        {tab === "nft" && <SolanaNft />}
+        {tab === "send" && <SolanaMultisend />}
         {tab === "dapp" && <SolanaDapp result={result} />}
         {tab === "github" && <SolanaGithub result={result} />}
         {["tests", "size", "dapp", "github"].includes(tab) && <AdSlot placement="after-action" afterAction />}

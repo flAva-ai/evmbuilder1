@@ -51,7 +51,7 @@ export const metadataAddress = (mint: PublicKey) => PublicKey.findProgramAddress
 
 /** InitializeMint2 (index 20): decimals, mint authority, optional freeze authority. */
 export function initializeMint2(mint: PublicKey, decimals: number, mintAuthority: PublicKey, freezeAuthority: PublicKey | null): TransactionInstruction {
-  const data = Buffer.concat([Buffer.from([20, decimals]), mintAuthority.toBuffer(), Buffer.from([freezeAuthority ? 1 : 0]), freezeAuthority ? freezeAuthority.toBuffer() : Buffer.alloc(32)]);
+  const data = Buffer.concat([Buffer.from([20, decimals]), mintAuthority.toBuffer(), freezeAuthority ? Buffer.concat([Buffer.from([1]), freezeAuthority.toBuffer()]) : Buffer.from([0])]);
   return new TransactionInstruction({ programId: TOKEN_PROGRAM, keys: [{ pubkey: mint, isSigner: false, isWritable: true }], data });
 }
 

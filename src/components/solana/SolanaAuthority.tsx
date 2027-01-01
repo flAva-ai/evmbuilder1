@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { ExternalLink, FlaskConical, ShieldAlert, Wallet } from "lucide-react";
 import type { AnchorResult } from "@/lib/solana/anchor-compiler";
 import { connectSolana, detectSolanaWallet, signTransactionsWithWallet, type DetectedSolanaWallet } from "@/lib/solana-wallet";
@@ -9,6 +9,8 @@ import type { ProgramStatus } from "@/lib/solana/authority";
 import { isValidKey } from "@/lib/solana/authority";
 import { sol } from "@/lib/solana/costs";
 import { SimResult } from "./SimResult";
+import { PriorityFeePicker } from "./PriorityFeePicker";
+import type { HandoffCheck } from "@/lib/solana/squads";
 import type { SolSimulation } from "@/lib/solana/deploy";
 import { Box, Busy, Note, Row, btnCls, inputCls, label, primaryBtn } from "../tools/parts";
 
@@ -17,6 +19,7 @@ const loadWeb3 = () => import("@solana/web3.js");
 const loadDeploy = () => import("@/lib/solana/deploy");
 const loadAuth = () => import("@/lib/solana/authority");
 const loadLoader = () => import("@/lib/solana/loader-v3");
+const loadSquads = () => import("@/lib/solana/squads");
 
 const explorer = (a: string, c: Cluster, kind: "address" | "tx" = "address") => `https://explorer.solana.com/${kind}/${a}${c === "mainnet" ? "" : `?cluster=${c}`}`;
 
@@ -31,6 +34,43 @@ export function SolanaAuthority({ result }: { result: AnchorResult }) {
   const [err, setErr] = useState("");
   const [done, setDone] = useState<{ text: string; sig: string } | null>(null);
   const [sim, setSim] = useState<SolSimulation | "unavailable" | null>(null);
+  const [msig, setMsig] = useState("");
+  const [vaults, setVaults] = useState<string[]>([]);
+  const [target, setTarget] = useState<HandoffCheck | null>(null);
+  const [ack, setAck] = useState(false);
+  const [priority, setPriority] = useState<number | null>(0);
+  const onPriority = useCallback((m: number | null) => setPriority(m), []);
+
+  async function findVault() {
+    setErr("");
+    try {
+      setBusy("Reading the multisig…");
+      const [lib, sq] = await Promise.all([loadDeploy(), loadSquads()]);
+      const r = await sq.resolveSquads(lib.proxyConnection(cluster as DeployCluster), msig);
+      if (!r.ok) throw new Error(r.reason);
+      setVaults([r.vault]);
+      setNewAuth(r.vault);
+      setTarget(null);
+      setAck(false);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Couldn't read the multisig.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  /** Looks at the address in the box and says whether it is safe to hand the program to it. */
+  async function checkTarget(): Promise<HandoffCheck | null> {
+    if (!wallet || !status || !isValidKey(newAuth)) return null;
+    const [web3, lib, sq] = await Promise.all([loadWeb3(), loadDeploy(), loadSquads()]);
+    const c = await sq.checkHandoffTarget(lib.proxyConnection(cluster as DeployCluster), new web3.PublicKey(newAuth.trim()), {
+      current: new web3.PublicKey(wallet.address),
+      programId: new web3.PublicKey(status.programId),
+      knownVaults: vaults.map((v) => new web3.PublicKey(v)),
+    });
+    setTarget(c);
+    return c;
+  }
 
   const isAuthority = !!wallet && !!status?.authority && wallet.address === status.authority;
 
@@ -76,6 +116,13 @@ export function SolanaAuthority({ result }: { result: AnchorResult }) {
       if (!dry && typed.trim() !== word) throw new Error(`Type ${word} to confirm.`);
       if (kind === "transfer" && !isValidKey(newAuth)) throw new Error("Enter the new authority address (a base58 address).");
       if (kind === "transfer" && newAuth.trim() === wallet.address) throw new Error("That is already the authority.");
+      if (kind === "transfer") {
+        setBusy("Checking the new authority…");
+        const c = await checkTarget();
+        if (c?.level === "block") throw new Error(c.message);
+        if (c?.level === "warn" && !dry && !ack) throw new Error("Read the warning under the address, then tick the box to confirm you checked it.");
+      }
+      if (priority === null) throw new Error("Fix the priority fee, or set it to None.");
       setBusy(dry ? "Simulating…" : "Confirm in your wallet…");
       const [web3, lib, loader] = await Promise.all([loadWeb3(), loadDeploy(), loadLoader()]);
       const me = new web3.PublicKey(wallet.address);
@@ -87,7 +134,7 @@ export function SolanaAuthority({ result }: { result: AnchorResult }) {
         setSim((await lib.simulateInstructions(conn, me, [ix])) ?? "unavailable");
         return;
       }
-      const sig = await lib.sendInstructions(conn, { publicKey: me, signAll: (txs) => signTransactionsWithWallet(wallet.w, txs) }, [ix]);
+      const sig = await lib.sendInstructions(conn, { publicKey: me, signAll: (txs) => signTransactionsWithWallet(wallet.w, txs) }, [ix], [], priority);
       setTyped("");
       setDone({ text: kind === "transfer" ? "Upgrade authority transferred." : kind === "immutable" ? "The program is now immutable. It can never be upgraded again." : "Program closed. Its rent was returned to your wallet.", sig });
       if (kind === "close") setStatus(null);
@@ -152,10 +199,30 @@ export function SolanaAuthority({ result }: { result: AnchorResult }) {
             <div className="space-y-4">
               <div className="space-y-2">
                 <div className={label}>Hand over to a multisig (recommended before mainnet)</div>
-                <input className={inputCls + " w-full"} value={newAuth} onChange={(e) => setNewAuth(e.target.value)} placeholder="Squads vault address, or any wallet" data-testid="auth-new" />
+                <div className="rounded-lg border border-[var(--border-hairline)] p-3 space-y-2" data-testid="squads-helper">
+                  <div className={label}>Using Squads? Paste the multisig address and Flava finds the vault</div>
+                  <div className="flex gap-2">
+                    <input className={inputCls} value={msig} onChange={(e) => setMsig(e.target.value)} placeholder="Squads multisig address (from the Squads app)" data-testid="squads-multisig" />
+                    <button className={btnCls} disabled={!!busy || !msig.trim()} onClick={() => void findVault()} data-testid="squads-find">Find vault</button>
+                  </div>
+                  <Note>Flava checks that the address is a Squads v4 multisig on this network, then works out its vault, the address that signs for it. The vault, not the multisig, must be the upgrade authority.</Note>
+                </div>
+                <input className={inputCls + " w-full"} value={newAuth} onChange={(e) => { setNewAuth(e.target.value); setTarget(null); setAck(false); }} placeholder="Squads vault address, or any wallet" data-testid="auth-new" />
+                <div className="flex flex-wrap items-center gap-2">
+                  <button className={btnCls} disabled={!!busy || !isValidKey(newAuth)} onClick={() => { setErr(""); setBusy("Checking the address…"); void checkTarget().catch((e) => setErr(e instanceof Error ? e.message : "Couldn't check the address.")).finally(() => setBusy("")); }} data-testid="auth-check">Check this address</button>
+                  <span className="text-[11px] text-[var(--text-tertiary)]">Also runs automatically before any transfer.</span>
+                </div>
+                {target && <Note tone={target.level === "ok" ? "ok" : target.level === "warn" ? "warn" : "error"} testid="auth-target">{target.message}</Note>}
+                {target?.level === "warn" && (
+                  <label className="flex items-center gap-2 text-[11.5px] text-[var(--text-secondary)]">
+                    <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} data-testid="auth-ack" /> I have checked this address and want to continue
+                  </label>
+                )}
+                {target?.suggestVault && <button className={btnCls} onClick={() => { setNewAuth(target.suggestVault ?? ""); setTarget(null); }} data-testid="auth-use-vault">Use the vault instead</button>}
                 <Note>
-                  With Squads: create a multisig at app.squads.so, open its settings and copy the <b>vault</b> address (not the multisig address), and paste it here. From then on upgrades are proposed and approved by the members. Check the address twice: the new authority doesn&apos;t sign, so a wrong address can&apos;t be undone.
+                  With Squads: create a multisig at app.squads.so and paste its address above, or copy the <b>vault</b> address from its settings. From then on upgrades are proposed and approved by the members. The new authority doesn&apos;t sign, so a wrong address can&apos;t be undone.
                 </Note>
+                <PriorityFeePicker cluster={cluster} onChange={onPriority} disabled={!!busy} unitsPerTx={200_000} />
               </div>
               <div>
                 <div className={label}>Type to confirm</div>

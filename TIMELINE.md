@@ -31,6 +31,8 @@ This file is meant for the GitHub repo: milestones in the order they shipped, th
 | 19 | Email sign-in (one-time link, no wallet until deploy), Pro codes (days of Pro), admin Settings (site controls, plan limits, chains/RPC), account search, make-admin and suspend, team admin |
 | 20 | Feedback form (signed in or out) with an admin inbox |
 | 21 | Ads for free accounts: house ads and Google AdSense from an admin Ads tab, inline and pop-up placements, never on deploy/signing screens, Pro sees none |
+| 22 | Solana safety and assets: Squads handoff checks, verify-build, priority fees, NFT and collections, Token-2022 launcher, token multisend (encodings cross-checked against the Squads, Metaplex and SPL SDKs) |
+| 23 | EVM extras: Sourcify verification, approvals check and revoke, Slither workflow in exports |
 
 ## Tool status
 

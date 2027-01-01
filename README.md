@@ -248,6 +248,23 @@ People without a wallet can sign in with an email address: Flava emails a one-ti
 
 A **Feedback** button (top bar on wide screens, and the header of the guide and pricing pages) opens a form: kind (something broken, an idea, a question, something liked), a message of 5 to 2,000 characters, and an optional email for a reply (prefilled for email accounts). It works signed in or out and needs the database, so it is hidden when accounts aren't configured. Saved with each message: the page path (no query string), the chain type, the browser's user-agent text (200 characters), and the account if signed in. Limits: 6 messages per IP per hour and 15 per account per day, with a hidden honeypot field for bots. Admins read and triage messages in the **Feedback** tab on `/admin` (`GET/PATCH/DELETE /api/admin/feedback`); the form posts to `POST /api/feedback`.
 
+## More Solana tools
+
+- **Authority > Squads handoff:** paste a Squads v4 multisig address and Flava checks it, finds the vault and fills it in. Before any transfer Flava also looks at the new authority: it refuses the program's own address, a Squads multisig account (which can never sign) and the current authority, and asks for a second tick on an address nothing has ever happened at (a typo, usually).
+- **Verify build:** compares a `.so` file with the code on chain by hash, then writes the exact `solana-verify` commands for your public repository. Flava can't run a verified (Docker) build for you, and the cloud build isn't reproducible.
+- **Priority fee:** an optional fee on deploys, upgrades, authority changes and the launchers, with the cost shown and a hard ceiling of 10,000,000 micro-lamports per unit.
+- **NFT:** one-of-one NFTs and sized collections with Metaplex Token Metadata, royalty, optional lock, and adding an NFT to a collection you control (checked before anything is minted).
+- **Token launcher > Token Extensions:** Token-2022 tokens with a transfer fee, non-transferable ("soulbound") tokens and name/symbol stored on the token. Collecting withheld fees isn't built yet.
+- **Send tokens:** pays a list of `address, amount` lines in batches of as many recipients as fit one transaction (about 5 to 8), creating token accounts as needed. Works with standard and Token-2022 tokens. It stops at the first failed batch and lets you put the unsent ones back in the list.
+
+## More EVM tools
+
+- **Verify > Sourcify:** a free, key-less source registry that many explorers and wallets read. Flava sends your standard-JSON source and Sourcify works out the constructor arguments from the deployment. Override the server with `AFB_SOURCIFY_API` (public https).
+- **Approvals:** paste `token, spender` lines, see each allowance (None, a number, or Unlimited), and revoke with one click (sets it to zero after a simulation). It can't list every approval you ever made; that needs a log-indexing service.
+- **Slither:** Flava can't run it (it's a Python tool), so exported EVM projects include `.github/workflows/slither.yml` using the `crytic/slither-action`, which runs on every push and fails on high-severity findings.
+
+Already built and not repeated: governance (Governor, Governance Token, Timelock), staking and yield farm, ERC-4626 vault templates, CREATE2 in Multichain.
+
 ## Ads (free accounts only)
 
 People on a free account see ads; **Pro accounts never do**. Everything is controlled from **Admin > Ads**.

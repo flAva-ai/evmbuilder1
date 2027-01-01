@@ -9,7 +9,7 @@ import { evmProjectFiles } from "@/lib/export-project";
 import { generateEvmDapp } from "@/lib/dapp/evm-dapp";
 import { zipFiles } from "@/lib/dapp/zip";
 import { downloadBlob } from "@/lib/export-project";
-import { EVM_CI, FRONTEND_CI } from "@/lib/github";
+import { EVM_CI, EVM_SLITHER, FRONTEND_CI } from "@/lib/github";
 import { explorerUrl, resolveNetwork, useWalletStore } from "@/lib/wallet-store";
 import { GithubExport } from "./GithubExport";
 import { VercelDeploy } from "./VercelDeploy";
@@ -94,6 +94,7 @@ export function EvmGithub({ code, contractName }: { code: string; contractName: 
               out.push({ path: `frontend/${f.path}`, content: f.content });
           if (ci) {
             out.push({ path: ".github/workflows/ci.yml", content: EVM_CI });
+            out.push({ path: ".github/workflows/slither.yml", content: EVM_SLITHER });
             if (frontend) out.push({ path: ".github/workflows/frontend.yml", content: FRONTEND_CI });
           }
           return out;

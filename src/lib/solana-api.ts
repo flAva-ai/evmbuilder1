@@ -55,6 +55,13 @@ export const fetchDeployCost = (cluster: Cluster, programBytes: number, maxLenBy
     `/api/solana/deploy-cost?cluster=${cluster}&programBytes=${programBytes}${maxLenBytes ? `&maxLenBytes=${maxLenBytes}` : ""}`,
   );
 
+export interface PriorityFeeResponse {
+  cluster: Cluster;
+  source: "helius" | "recent-fees";
+  levels: { min: number; low: number; medium: number; high: number; veryHigh: number };
+}
+export const fetchPriorityFees = (cluster: Cluster) => get<PriorityFeeResponse>(`/api/solana/priority-fee?cluster=${cluster}`);
+
 export const fetchAccount = (cluster: Cluster, address: string) =>
   get<AccountLookup>(`/api/solana/account?cluster=${cluster}&address=${encodeURIComponent(address.trim())}`);
 
