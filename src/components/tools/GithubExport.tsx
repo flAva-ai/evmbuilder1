@@ -10,6 +10,8 @@ export interface GithubSource {
   build: (opts: { frontend: boolean; ci: boolean }) => Promise<GhFile[]>;
   defaultRepo: string;
   hasFrontend: boolean;
+  /** Overrides the text of the front-end checkbox. */
+  frontendLabel?: string;
   ciLabel: string;
 }
 
@@ -61,7 +63,7 @@ export function GithubExport({ source }: { source: GithubSource }) {
       </div>
       <div className="space-y-2 text-[12px] text-[var(--text-primary)]">
         <label className="flex items-center gap-2"><input type="checkbox" checked={priv} onChange={(e) => setPriv(e.target.checked)} data-testid="gh-private" /> Private repository (if it is created)</label>
-        {source.hasFrontend && <label className="flex items-center gap-2"><input type="checkbox" checked={frontend} onChange={(e) => setFrontend(e.target.checked)} data-testid="gh-frontend" /> Include the Next.js front end in <span className="font-mono">frontend/</span></label>}
+        {source.hasFrontend && <label className="flex items-center gap-2"><input type="checkbox" checked={frontend} onChange={(e) => setFrontend(e.target.checked)} data-testid="gh-frontend" /> {source.frontendLabel ?? <>Include the Next.js front end in <span className="font-mono">frontend/</span></>}</label>}
         <label className="flex items-center gap-2"><input type="checkbox" checked={ci} onChange={(e) => setCi(e.target.checked)} data-testid="gh-ci" /> Add CI: {source.ciLabel}</label>
         <label className="flex items-center gap-2"><input type="checkbox" checked={existing} onChange={(e) => setExisting(e.target.checked)} data-testid="gh-existing" /> The repository may already exist (add a commit to it)</label>
       </div>

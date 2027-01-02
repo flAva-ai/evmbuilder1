@@ -265,6 +265,17 @@ A **Feedback** button (top bar on wide screens, and the header of the guide and 
 
 Already built and not repeated: governance (Governor, Governance Token, Timelock), staking and yield farm, ERC-4626 vault templates, CREATE2 in Multichain.
 
+## Frontend builder
+
+`/frontend` (linked as **Frontend** in the toolbar) designs a Next.js app as a graph of nodes and writes typed, strict TypeScript. No wallet or account is needed.
+
+- Nodes: Page, Layout, API route, Component, Hook, Utility and Type (interface, alias, enum). Props, params, state and fields are typed rows. Dynamic routes (`[slug]`, `[...rest]`, `[[...rest]]`, `(group)`) get typed `params`.
+- A line from one node's right handle to another's left handle becomes an import (`@/…`). Only sensible connections are allowed. Empty JSX boxes render the connected components with placeholder props that compile. `"use client"` is added for state, hooks and event handlers.
+- Problems show on the node: invalid names, bad routes, duplicate files, circular imports. The real TypeScript parser (`/api/frontend-check`, rate limited) shows syntax errors on the node that wrote the file. It does not type-check; run `npm run typecheck` in the generated app for that. Nodes with errors are left out of the output.
+- **Download** gives a zip with `package.json`, `tsconfig.json`, `next.config.ts` and `.gitignore` around the code. **Push to GitHub** uses the same exporter as the other tools (your token stays in the browser), with an optional CI workflow that typechecks and builds.
+- The canvas autosaves in the browser (`afb.frontend.flow.v1`). It is not saved to your account or teams.
+- Code: `src/lib/frontend/` (compiler, store, scaffold), `src/components/frontend/`, `src/types/frontend.ts`.
+
 ## Ads (free accounts only)
 
 People on a free account see ads; **Pro accounts never do**. Everything is controlled from **Admin > Ads**.

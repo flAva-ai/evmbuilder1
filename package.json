@@ -24,6 +24,7 @@
     "react-dom": "19.2.4",
     "reactflow": "^11.11.4",
     "solc": "^0.8.36",
+    "typescript": "^5",
     "viem": "^2.55.2",
     "zustand": "^5.0.14"
   },
@@ -34,7 +35,6 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.2.10",
-    "tailwindcss": "^4",
-    "typescript": "^5"
+    "tailwindcss": "^4"
   }
 }

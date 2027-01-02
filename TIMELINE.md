@@ -33,6 +33,7 @@ This file is meant for the GitHub repo: milestones in the order they shipped, th
 | 21 | Ads for free accounts: house ads and Google AdSense from an admin Ads tab, inline and pop-up placements, never on deploy/signing screens, Pro sees none |
 | 22 | Solana safety and assets: Squads handoff checks, verify-build, priority fees, NFT and collections, Token-2022 launcher, token multisend (encodings cross-checked against the Squads, Metaplex and SPL SDKs) |
 | 23 | EVM extras: Sourcify verification, approvals check and revoke, Slither workflow in exports |
+| 24 | Frontend builder at `/frontend`: Next.js app as typed TypeScript from nodes (pages, layouts, API routes, components, hooks, utilities, types), connections become imports, live syntax check, zip download and GitHub push |
 
 ## Tool status
 
@@ -86,6 +87,7 @@ Legend: **Tested** = automated test passes. **Mock only** = tested against a sta
 | First-time guide (/guide) | Tested |
 | Guided tour on the canvas (EVM and Solana) | Tested | By hand and by assist; stops at the wallet and the deploy button (it never sends a transaction) |
 | Light/dark theme | Tested |
+| Frontend builder (/frontend): generated apps pass `tsc --strict` and `next build`; canvas, zip and push (stand-in GitHub) tested | Tested | Push not run against github.com; type errors need `npm run typecheck` in the generated app (in-app check is syntax only) |
 
 ## Before announcing
 
